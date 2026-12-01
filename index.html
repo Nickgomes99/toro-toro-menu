@@ -1064,14 +1064,14 @@ const ING = {
   shimeji:{label:'Shimeji',c:'#8a7158',r:.4},
   nameko:{label:'Nameko',c:'#b8661f',r:.35},
   enoki:{label:'Enoki',c:'#f1ead7',r:.4},
-  ahiTuna:{label:'Fresh ahi tuna',c:'#c8414f',r:.4,tex:'fish'},
+  ahiTuna:{label:'Fresh ahi tuna',c:'#b9464e',r:.4,tex:'fish'},
   sprouts:{label:'Sprouts',c:'#e8edcc',r:.6},
   chiliMayo:{label:'Korean chili mayo',c:'#ec8a5a',r:.3},
   unagiSauce:{label:'Unagi sauce',c:'#5a2d19',r:.2},
   syakeNigiri:{label:'1pc Syake Nigiri',c:'#ff8a52',r:.42,tex:'fish'},
   hotateNigiri:{label:'1pc Hotate Nigiri',c:'#f1e3cf',r:.4},
-  maguroNigiri:{label:'1pc Maguro Nigiri',c:'#d2303d',r:.4,tex:'fish'},
-  hamachiNigiri:{label:'1pc Hamachi Nigiri',c:'#f2cfc0',r:.4,tex:'fish'},
+  maguroNigiri:{label:'1pc Maguro Nigiri',c:'#b9464e',r:.4,tex:'fish'},
+  hamachiNigiri:{label:'1pc Hamachi Nigiri',c:'#eaada3',r:.4,tex:'fish'},
   ebiNigiri:{label:'1pc Ebi Nigiri',c:'#ffb347',r:.4},
   unagiNigiri:{label:'1pc Unagi Nigiri',c:'#9a4a1c',r:.35},
   geisha:{label:'3pc Geisha',c:'#ff7a3d',r:.4},
@@ -1080,7 +1080,7 @@ const ING = {
   rice:{label:'Sushi rice',c:'#f3eee4',r:.85},
   nori:{label:'Nori',c:'#1d281e',r:.7},
   salmon:{label:'Salmon',c:'#ff8656',r:.42,tex:'fish'},
-  tuna:{label:'Tuna',c:'#c22f3c',r:.4,tex:'fish'},
+  tuna:{label:'Tuna',c:'#b9464e',r:.4,tex:'fish'},
   avocado:{label:'Avocado',c:'#a6cf4e',r:.55},
   cucumber:{label:'Cucumber',c:'#69b955',r:.5},
   lobster:{label:'Lobster',c:'#f4c4b2',r:.6},
@@ -1232,11 +1232,16 @@ const HST = .13;
 // price = upcharge when it replaces the dish's own protein (placeholder prices, confirm with the restaurant).
 // c = flesh colour, c2 = fat lines / streaks, ln = how strong the lines are, rough = surface roughness.
 const PROTEINS = {
-  salmon:    {label:'Salmon',     c:'#ff8656', c2:'#fff0e2', ln:.85, rough:.42, price:0, desc:'Rich, buttery salmon with soft white marbling.'},
-  tuna:      {label:'Tuna',       c:'#a3192c', c2:'#701020', ln:.45, rough:.4,  price:1, desc:'Deep-red tuna with a clean, meaty bite.'},
-  yellowtail:{label:'Yellowtail', c:'#f3d2bd', c2:'#e48a8c', ln:.55, rough:.38, price:2, desc:'Pale, silky yellowtail (hamachi) with a rosy blush.'},
-  tofu:      {label:'Tofu',       c:'#f2ead3', c2:'#ddd2b3', ln:.18, rough:.7,  price:0, desc:'Soft, cream-white tofu cubes. A plant-based swap.'},
+  // a/b = darker/lighter flesh, l = muscle lines (tofu: seared spots), ln = line strength, lf = lines across a dish,
+  // g / gv = colour gain so the lit dish reads like the reference photos in AR / in the 3D view (its warm lights). Colours sampled from those photos.
+  salmon:    {label:'Salmon',      c:'#fb8d58', c2:'#fff1e6', a:'#e8693a', b:'#ff9e6c', l:'#fff1e6', ln:.85, lf:40, g:[.95,.9,.88], gv:[1,.95,.95], rough:.42, price:0, desc:'Rich, buttery salmon with soft white marbling.'},
+  tuna:      {label:'Tuna',        c:'#b9464e', c2:'#dc8a86', a:'#a32f3d', b:'#cd6466', l:'#dc8a86', ln:.33, lf:18, g:[.8,.62,.66],  gv:[.93,.87,1],  rough:.5,  price:1, desc:'Deep rosy-red tuna with a clean, meaty bite.'},
+  yellowtail:{label:'Yellowtail',  c:'#eaada3', c2:'#fde5de', a:'#d3837a', b:'#f8cdc4', l:'#fde5de', ln:.4,  lf:22, g:[.93,.8,.8],   gv:[1.1,.95,.94], rough:.3,  price:2, desc:'Pale pink, silky yellowtail (hamachi) with a glossy sheen.'},
+  tofu:      {label:'Crispy tofu', c:'#eeaa38', c2:'#c46a1c', a:'#d6871f', b:'#f9cc66', l:'#c46a1c', ln:.75, lf:0,  g:[.9,.8,.62],   gv:[1.02,.86,.52], rough:.72, price:0, desc:'Golden, pan-fried tofu cubes with a crisp crust. A plant-based swap.'},
 };
+// looks every guest sees, even without a swap (the scans' tuna was orange; nigiri pieces share rice with the fish)
+const PROT_FIXED = {'tuna-taco':{tuna:'tuna'},'sushi-burrito':{ahiTuna:'tuna'},'sushi-platter':{maguroNigiri:'tuna',atomic:'tuna',hamachiNigiri:'yellowtail'}};
+const PROT_GATE = new Set(['maguroNigiri','atomic','hamachiNigiri','syakeNigiri','geisha','hosomaki']);
 const PROT_BASE = {'tuna-taco':'tuna','classic-poke':'salmon','sushi-pizza':'salmon','jalapeno-roll':'salmon','sunkiss':'salmon','sushi-burrito':'ahiTuna'};
 const PROT_OF_ING = {salmon:'salmon',tuna:'tuna',ahiTuna:'tuna'};
 
@@ -2001,110 +2006,32 @@ function usdzWithout(buf,rm){                     // iPhone: cut the removed ing
   f.data=new TextEncoder().encode(t);
   return zipUSDZ(files);
 }
-// ---- Protein swap in AR files: the protein gets its own material with a small repeating texture,
-// made on the phone (no extra downloads, no rebuilt models).
-const PROT_TILE=8, protTileCache={};
-function protTile(p,glow){                        // a seamless 256px texture of the protein, as JPEG bytes
-  const key=p+(glow?'_glow':''); if(protTileCache[key]) return protTileCache[key];
-  return protTileCache[key]=new Promise((res,rej)=>{
-    const N=256, cv=document.createElement('canvas'); cv.width=cv.height=N; const g=cv.getContext('2d'), im=g.createImageData(N,N), P=PROTEINS[p];
-    const hex=h=>[1,3,5].map(i=>parseInt(h.slice(i,i+2),16)), c1=hex(P.c), c2=hex(P.c2), T=Math.PI*2/N;
-    const nz=(x,y)=>.5+.25*Math.sin(T*(3*x+2*y)+1.3*Math.sin(T*5*y))+.15*Math.sin(T*(7*x-4*y)+2)+.1*Math.sin(T*(13*x+11*y));   // periodic, so it tiles
-    for(let y=0;y<N;y++) for(let x=0;x<N;x++){
-      const n=nz(x,y); let m=0, lift=0;
-      if(p==='salmon'){ const w=Math.sin(T*(3*x+2*y)+.9*Math.sin(T*2*y)+n*1.3); m=Math.max(0,Math.min(1,(w-.8)/.14))*P.ln; lift=Math.max(0,-w)*.06; }
-      else if(p==='tuna'){ const w=Math.sin(T*(2*x+3*y)+n*3.5); m=Math.max(0,(w-.55)/.45)*P.ln; }
-      else if(p==='yellowtail'){ const w=Math.sin(T*(2*x+2*y)+n*2.2); m=Math.max(0,(w-.82)/.16)*P.ln; lift=Math.max(0,(-w-.4)/.6)*.12; }
-      else { const h=Math.sin(T*(23*x+5*y))*Math.sin(T*(7*x-29*y))*Math.sin(T*(31*x+13*y)); m=(h>.55?.9:0)+n*.1; }
-      const k=(.9+.2*n)*(glow?.2:1), i=(y*N+x)*4;
-      for(let c=0;c<3;c++){ let v=c1[c]*(1-m)+c2[c]*m; v+= (255-v)*lift; im.data[i+c]=Math.max(0,Math.min(255,v*k)); }
-      im.data[i+3]=255;
-    }
-    g.putImageData(im,0,0);
-    cv.toBlob(b=>b?b.arrayBuffer().then(a=>res(new Uint8Array(a))):rej(new Error('protein texture')),'image/jpeg',.88);
-  }).catch(e=>{ delete protTileCache[key]; throw e; });
+// ---- Protein swap in AR files: every dish has a baked texture per protein (prot/<model><_lite>_<protein>.jpg),
+// made from the reference photos. Swapping just replaces the dish's texture; the model itself is untouched.
+const protTexCache={};
+function protTex(src,p,glow){
+  const name='prot/'+src+'_'+p+(glow?'_glow':'')+'.jpg';
+  return protTexCache[name]||(protTexCache[name]=fetch(name,{cache:'force-cache'}).then(r=>{ if(!r.ok||/text\/html/.test(r.headers.get('content-type')||'')) throw new Error('missing '+name); return r.arrayBuffer(); })
+    .then(b=>new Uint8Array(b)).catch(e=>{ delete protTexCache[name]; throw e; }));
 }
-// iPhone: point the protein's mesh at a new material that repeats the protein texture
-async function usdaProt(t,d,p){
-  const base=protBase(d); if(!base||!p||p===protDefault(d)) return {t,files:[]};
-  const open='#<ing '+base+'>', a=t.indexOf(open), b=a<0?-1:t.indexOf('#</ing '+base+'>',a);
-  if(a<0||b<0) return {t,files:[]};
-  t=t.slice(0,a)+t.slice(a,b).split('</Dish/Looks/Food>').join('</Dish/Looks/Prot>')+t.slice(b);
-  const L='def Scope "Looks"', li=t.indexOf(L), lb=li<0?-1:t.indexOf('{',li); if(lb<0) return {t,files:[]};
-  const P=PROTEINS[p], img='prot_'+p+'.jpg', glow='prot_'+p+'_glow.jpg', M='</Dish/Looks/Prot';
-  const tex=(nm,file)=>`
-            def Shader "${nm}"
-            {
-                uniform token info:id = "UsdUVTexture"
-                asset inputs:file = @${file}@
-                float2 inputs:st.connect = ${M}/Tile.outputs:result>
-                token inputs:sourceColorSpace = "sRGB"
-                token inputs:wrapS = "repeat"
-                token inputs:wrapT = "repeat"
-                float3 outputs:rgb
-            }
-`;
-  const mat=`
-        def Material "Prot"
-        {
-            token outputs:surface.connect = ${M}/Surface.outputs:surface>
-
-            def Shader "Surface"
-            {
-                uniform token info:id = "UsdPreviewSurface"
-                color3f inputs:diffuseColor.connect = ${M}/Albedo.outputs:rgb>
-                color3f inputs:emissiveColor.connect = ${M}/Glow.outputs:rgb>
-                float inputs:metallic = 0
-                float inputs:roughness = ${P.rough}
-                int inputs:useSpecularWorkflow = 0
-                token outputs:surface
-            }
-
-            def Shader "StReader"
-            {
-                uniform token info:id = "UsdPrimvarReader_float2"
-                float2 inputs:fallback = (0, 0)
-                token inputs:varname = "st"
-                float2 outputs:result
-            }
-
-            def Shader "Tile"
-            {
-                uniform token info:id = "UsdTransform2d"
-                float2 inputs:in.connect = ${M}/StReader.outputs:result>
-                float2 inputs:scale = (${PROT_TILE}, ${PROT_TILE})
-                float2 outputs:result
-            }
-${tex('Albedo',img)}${tex('Glow',glow)}        }
-`;
-  t=t.slice(0,lb+1)+mat+t.slice(lb+1);
-  const [ti,tg]=await Promise.all([protTile(p),protTile(p,true)]);
-  return {t,files:[{name:img,data:ti},{name:glow,data:tg}]};
+// iPhone: swap food.jpg / glow.jpg for the protein's (renamed per protein so a table can hold the same dish twice)
+async function usdzProt(t,files,src,p){
+  const [tex,glow]=await Promise.all([protTex(src,p),protTex(src,p,true)]);
+  const fn='food_'+p+'.jpg', gn='glow_'+p+'.jpg';
+  t=t.split('@food.jpg@').join('@'+fn+'@').split('@glow.jpg@').join('@'+gn+'@');
+  files.forEach(f=>{ if(f.name==='food.jpg'){ f.name=fn; f.data=tex; } else if(f.name==='glow.jpg'){ f.name=gn; f.data=glow; } });
+  return t;
 }
 // Android: leave the removed ingredients' nodes out of the scene, and give a swapped protein its own material
-async function glbWithout(buf,rm,d,p){
+async function glbWithout(buf,rm,d,p,lite){
   const u=new Uint8Array(buf), dv=new DataView(u.buffer,u.byteOffset,u.byteLength), jl=dv.getUint32(12,true);
   const j=JSON.parse(new TextDecoder().decode(u.subarray(20,20+jl))), drop=new Set(rm.map(k=>'ing_'+k));
   j.scenes[j.scene||0].nodes=j.scenes[j.scene||0].nodes.filter(i=>!drop.has(j.nodes[i].name));
   let bin=u.subarray(20+jl+8, 20+jl+8+dv.getUint32(20+jl,true)), extra=[];
-  const base=d&&protBase(d);
-  if(base&&p&&p!==protDefault(d)){
-    const node=j.nodes.find(n=>n.name==='ing_'+base);
-    if(node&&node.mesh!=null){
-      const [ti,tg]=await Promise.all([protTile(p),protTile(p,true)]);
-      let off=bin.length; const add=data=>{ const pad=(4-off%4)%4; off+=pad; extra.push(new Uint8Array(pad),data); j.bufferViews.push({buffer:0,byteOffset:off,byteLength:data.length}); off+=data.length; return j.bufferViews.length-1; };
-      j.images=j.images||[]; j.textures=j.textures||[]; j.samplers=j.samplers||[];
-      j.samplers.push({magFilter:9729,minFilter:9987,wrapS:10497,wrapT:10497}); const smp=j.samplers.length-1;
-      j.images.push({bufferView:add(ti),mimeType:'image/jpeg'}); j.textures.push({source:j.images.length-1,sampler:smp}); const t0=j.textures.length-1;
-      j.images.push({bufferView:add(tg),mimeType:'image/jpeg'}); j.textures.push({source:j.images.length-1,sampler:smp}); const t1=j.textures.length-1;
-      const xf={KHR_texture_transform:{scale:[PROT_TILE,PROT_TILE]}};
-      j.materials.push({name:'prot_'+p,pbrMetallicRoughness:{baseColorFactor:[1,1,1,1],metallicFactor:0,roughnessFactor:PROTEINS[p].rough,baseColorTexture:{index:t0,extensions:xf}},
-        emissiveTexture:{index:t1,extensions:xf},emissiveFactor:[1,1,1],doubleSided:true});
-      const mi=j.materials.length-1;
-      j.meshes[node.mesh].primitives.forEach(pr=>pr.material=mi);
-      j.extensionsUsed=[...new Set([...(j.extensionsUsed||[]),'KHR_texture_transform'])];
-      j.buffers[0].byteLength=off;
-    }
+  if(d&&p&&p!==protDefault(d)&&j.images&&j.images.length){          // the dish's texture, baked with the chosen protein
+    const tex=await protTex(d.model.src+(lite?'_lite':''),p); let off=bin.length; const pad=(4-off%4)%4; off+=pad;
+    extra.push(new Uint8Array(pad),tex); j.bufferViews.push({buffer:0,byteOffset:off,byteLength:tex.length});
+    j.images[0]={bufferView:j.bufferViews.length-1,mimeType:'image/jpeg'}; j.buffers[0].byteLength=off+tex.length;
   }
   const binLen=bin.length+extra.reduce((s,x)=>s+x.length,0), binPad=(4-binLen%4)%4;
   if(extra.length) j.buffers[0].byteLength=binLen;
@@ -2171,7 +2098,7 @@ async function usdzCustom(buf,rm,pl,d,pr){      // iPhone: removed ingredients c
   const files=unzipStored(buf), f=files.find(x=>/\.usda$/.test(x.name));
   if(!f) throw new Error('AR file has no scene');
   let t=cutIngredients(new TextDecoder().decode(f.data),rm);
-  if(pr){ const r=await usdaProt(t,d,pr); t=r.t; files.push(...r.files); }
+  if(pr) t=await usdzProt(t,files,d.model.src,pr);
   if(pl){
     const [snip,tex,glow]=await Promise.all([plateFile('plate_'+pl.id+'.usda',true),plateFile('plate_'+pl.id+'.jpg'),plateFile('plate_'+pl.id+'_glow.jpg')]);
     const lift=(pl.hF+.0004).toFixed(4);
@@ -2223,9 +2150,9 @@ function tableLayout(items){
 }
 // iPhone: one AR file holding every dish (each with its own removals and plate), side by side
 async function dishUsda(d,rm,pl,pr){
-  const base=await arAsset(d.model.src+'_lite','usdz').catch(()=>arAsset(d.model.src,'usdz')), files=unzipStored(await base.blob.arrayBuffer()), f=files.find(x=>/\.usda$/.test(x.name));
+  let lite=true; const base=await arAsset(d.model.src+'_lite','usdz').catch(()=>{ lite=false; return arAsset(d.model.src,'usdz'); }), files=unzipStored(await base.blob.arrayBuffer()), f=files.find(x=>/\.usda$/.test(x.name));
   let t=cutIngredients(new TextDecoder().decode(f.data),rm); const extra=[];
-  if(pr){ const r=await usdaProt(t,d,pr); t=r.t; r.files.forEach(x=>extra.push([x.name,x.data])); }
+  if(pr) t=await usdzProt(t,files,d.model.src+(lite?'_lite':''),pr);
   if(pl){
     const [snip,tex,glow]=await Promise.all([plateFile('plate_'+pl.id+'.usda',true),plateFile('plate_'+pl.id+'.jpg'),plateFile('plate_'+pl.id+'_glow.jpg')]);
     const lift=(pl.hF+.0004).toFixed(4);
@@ -2592,7 +2519,7 @@ async function llModel(d,opt){
     if(/__fill/.test(n)||(k&&rmSet.has(k))) o.visible=false; });   // inner fill pieces only show when a dish is pulled apart
   if(V.lib.protApply){ const sp=S.prot[d.id]; if(opt.p!==undefined) opt.p?S.prot[d.id]=opt.p:delete S.prot[d.id];
     model.traverse(o=>{ if(o.isMesh&&o.material) o.material=Array.isArray(o.material)?o.material.map(m=>m.clone()):o.material.clone(); });   // its own materials: the menu's dish keeps its colour
-    V.lib.protApply(model,d,o=>{ const n=o.name||''; return n.startsWith('ing_')?n.slice(4):pk(n)||pk(n.replace(/__fill.*$/,'').replace(/_\d+$/,'')); });
+    V.lib.protApply(model,d,o=>{ const n=o.name||''; return n.startsWith('ing_')?n.slice(4):pk(n)||pk(n.replace(/__fill.*$/,'').replace(/_\d+$/,'')); },{baked:!full});
     if(sp) S.prot[d.id]=sp; else delete S.prot[d.id]; }
   model.traverse(o=>{ if(o.isMesh){ const m=o.material; if(m){ if('roughness' in m) m.roughness=Math.max(m.roughness,.55); if(m.emissive){m.emissive.set(0x000000)} } } });
   if(full){ const b0=new T.Box3().setFromObject(model), s0=b0.getSize(new T.Vector3()); const k=real.w/Math.max(s0.x,1e-6); model.scale.setScalar(k); model.updateMatrixWorld(true); }
@@ -3669,17 +3596,19 @@ DISHES.forEach(d=>{ if(d.photo){ const src=photoSrc(d); if(src) S.thumbs[d.id]=s
       p.userData.order=Math.max(0,d.ings.indexOf(k)); p.userData.fill=!!(p.userData.fill||p.children.some(q=>q.userData&&q.userData.fill)); });
     return c;
   }
-  /* ---------- protein swap: recolour the protein's own materials in the shader (no new model needed).
-     The original texture's light and shade is kept; colour and fat lines come from the chosen protein,
-     drawn in the piece's own 3D space so the lines run through every cube and slice. */
+  /* ---------- protein looks: recolour a protein's own materials in the shader (no new model needed).
+     The model's own light and shade is kept; colour, muscle lines, crust and seared spots come from the protein,
+     drawn in the piece's own 3D space so they run through every cube and slice. Matches the AR textures. */
   const PROT_KIND={salmon:0,tuna:1,yellowtail:2,tofu:3};
+  const PROT_REF={tuna:'#ee7e54',ahiTuna:'#c8414f',salmon:'#ff8656',maguroNigiri:'#d2303d',atomic:'#d8283c',hamachiNigiri:'#f2cfc0'};   // the scans' own colours (for keeping their shading)
+  const lin=(hex,g)=>{ const c=new THREE.Color(hex); if(!g) return c; return new THREE.Color().setRGB(Math.pow(Math.pow(c.r,1/2.2)*g[0],2.2*1.12),Math.pow(Math.pow(c.g,1/2.2)*g[1],2.2*1.12),Math.pow(Math.pow(c.b,1/2.2)*g[2],2.2*1.12)); };
   function protMat(m){
     if(m.userData.protU) return m.userData.protU;
-    const U=m.userData.protU={uPOn:{value:0},uPC:{value:new THREE.Color()},uPC2:{value:new THREE.Color()},uPLn:{value:0},uPS:{value:1},uPKind:{value:0},uPRef:{value:.4},uPRough:{value:.5}};
+    const U=m.userData.protU={uPOn:{value:0},uPA:{value:new THREE.Color()},uPB:{value:new THREE.Color()},uPL:{value:new THREE.Color()},uPLn:{value:0},uPF:{value:20},uPS:{value:1},uPKind:{value:0},uPRef:{value:.4},uPRough:{value:.5},uPGate:{value:0}};
     const prev=m.onBeforeCompile;
     m.onBeforeCompile=(sh,r)=>{ if(prev) prev(sh,r); Object.assign(sh.uniforms,U);
       sh.vertexShader='varying vec3 vPObj;\n'+sh.vertexShader.replace('#include <begin_vertex>','#include <begin_vertex>\n  vPObj=position;');
-      sh.fragmentShader=`varying vec3 vPObj; uniform float uPOn,uPLn,uPS,uPKind,uPRef,uPRough; uniform vec3 uPC,uPC2;
+      sh.fragmentShader=`varying vec3 vPObj; uniform float uPOn,uPLn,uPF,uPS,uPKind,uPRef,uPRough,uPGate; uniform vec3 uPA,uPB,uPL;
 float pH(vec3 p){ return fract(sin(dot(p,vec3(127.1,311.7,74.7)))*43758.5453); }
 float pN(vec3 p){ vec3 i=floor(p), f=fract(p); f=f*f*(3.-2.*f);
   return mix(mix(mix(pH(i),pH(i+vec3(1,0,0)),f.x),mix(pH(i+vec3(0,1,0)),pH(i+vec3(1,1,0)),f.x),f.y),
@@ -3687,53 +3616,63 @@ float pN(vec3 p){ vec3 i=floor(p), f=fract(p); f=f*f*(3.-2.*f);
 `+sh.fragmentShader
         .replace('#include <map_fragment>',`#include <map_fragment>
   if(uPOn>.5){
+    vec3 o=sqrt(max(diffuseColor.rgb,0.));
+    float mx=max(o.r,max(o.g,o.b)), mn=min(o.r,min(o.g,o.b)), sat=(mx-mn)/max(mx,1e-3);
+    float g=mix(1.,clamp((sat-.1)/.12,0.,1.)*step(o.g-.02,o.r)*step(o.b-.02,o.r)*clamp((mx-.12)/.1,0.,1.),uPGate);   // only fish-coloured texels when rice shares the piece
     float lum=dot(diffuseColor.rgb,vec3(.2126,.7152,.0722));
-    float shade=mix(1.,clamp(lum/uPRef,.6,1.3),.55);
+    float shade=mix(1.,clamp(lum/uPRef,.6,1.25),.5);
     vec3 q=vPObj*uPS;
-    float n=pN(q*9.)*.6+pN(q*23.)*.4;
-    vec3 col=uPC*(.9+.2*n);
-    if(uPKind<.5){                                   // salmon: wavy white fat lines in bands
-      float w=sin((q.x*.9+q.y*.35+q.z*.55)*95.+n*3.2);
-      col=mix(col,uPC2,smoothstep(.72,.93,w)*uPLn);
-      col=mix(col,uPC*1.08,smoothstep(.2,-.6,w)*.25);
-    } else if(uPKind<1.5){                           // tuna: deep red, faint darker grain
-      float w=sin((q.x*.5+q.y*.8+q.z*.3)*70.+n*4.);
-      col=mix(col,uPC2,smoothstep(.55,1.,w)*uPLn);
-    } else if(uPKind<2.5){                           // yellowtail: pale with a rosy streak
-      float w=sin((q.x*.7+q.z*.7+q.y*.2)*48.+n*2.5);
-      col=mix(col,uPC2,smoothstep(.8,.98,w)*uPLn);
-      col=mix(col,vec3(1.,.97,.93),smoothstep(-.4,-.95,w)*.25);
-    } else {                                         // tofu: even cream with tiny pores
-      float pore=smoothstep(.78,.9,pN(q*140.));
-      col=mix(col,uPC2,pore*uPLn+n*.08);
-      shade=mix(1.,shade,.5);
+    float n1=pN(q*7.)*.65+pN(q*19.)*.35, n2=pN(q*60.);
+    vec3 col;
+    if(uPKind>2.5){                                  // crispy tofu: golden crust, crumbs, pan-seared spots
+      col=mix(uPA,uPB,clamp(.5+.9*(n1-.5)+.3*(n2-.5),0.,1.));
+      float cr=pN(q*230.); col*=1.+(cr-.5)*.22;
+      col=mix(col,uPB*1.06,smoothstep(.68,.85,cr)*.3);
+      float sear=pN(q*14.+3.1)*.7+pN(q*42.)*.3;
+      col=mix(col,uPL,smoothstep(.55,.7,sear)*smoothstep(.35,.6,pN(q*90.))*uPLn);
+    } else {                                         // fish: soft colour drift + curved muscle lines
+      col=mix(uPA,uPB,clamp(.5+.85*(n1-.5)+.15*(n2-.5),0.,1.));
+      vec3 dir=uPKind<.5?vec3(.9,.35,.55):uPKind<1.5?vec3(.3,.85,.45):vec3(.35,.8,.5);
+      float u=dot(q,normalize(dir))*uPF+(pN(q*5.)-.5)*3.2+sin(dot(q,vec3(-.4,.2,.9))*9.)*.9;
+      float wid=uPKind<.5?.2:.26, dd=abs(fract(u)-.5)*2.;
+      float vis=uPKind<.5?1.:clamp((pN(q*11.)-.3)*2.2,0.,1.);
+      col=mix(col,uPL,pow(clamp((dd-(1.-wid))/wid,0.,1.),1.5)*vis*uPLn);
     }
-    diffuseColor.rgb=col*shade;
+    diffuseColor.rgb=mix(diffuseColor.rgb,col*shade,g);
   }`)
         .replace('#include <emissivemap_fragment>',`#include <emissivemap_fragment>
-  if(uPOn>.5) totalEmissiveRadiance=diffuseColor.rgb*dot(totalEmissiveRadiance,vec3(.333));`)
+  if(uPOn>.5) totalEmissiveRadiance=mix(totalEmissiveRadiance,diffuseColor.rgb*dot(totalEmissiveRadiance,vec3(.333)),1.-uPGate*.5);`)
         .replace('#include <roughnessmap_fragment>',`#include <roughnessmap_fragment>
-  if(uPOn>.5) roughnessFactor=uPRough;`);
+  if(uPOn>.5&&uPGate<.5) roughnessFactor=uPRough;`);
     };
     const ck=m.customProgramCacheKey&&m.customProgramCacheKey.bind(m);
-    m.customProgramCacheKey=()=>(ck?ck():'')+'|prot1';
+    m.customProgramCacheKey=()=>(ck?ck():'')+'|prot2';
     m.needsUpdate=true; return U;
   }
+  // which ingredient gets which look on this dish: the dish's fixed looks (tuna is always the deep-red tuna)
+  // plus the guest's swap. opt.baked: the model's texture already carries the fixed looks (AR files).
+  function protTargets(d,opt){
+    const t={...(opt&&opt.baked?{}:PROT_FIXED[d.id]||{})}, base=protBase(d);
+    if(base){ const p=protNow(d); if(p!==protDefault(d)) t[base]=p; else if(!(opt&&opt.baked)&&PROT_FIXED[d.id]&&PROT_FIXED[d.id][base]) t[base]=p; }
+    return t;
+  }
   // root: a dish (or AR model) holding the protein's meshes. keyOf(mesh) -> ingredient key.
-  function protApply(root,d,keyOf){
-    const base=protBase(d); if(!root||!base) return;
+  function protApply(root,d,keyOf,opt){
+    if(!root||!d) return;
     keyOf=keyOf||(o=>o.userData.ing);
-    const p=protNow(d), on=p!==protDefault(d), P=PROTEINS[p];
-    const meshes=[]; root.traverse(o=>{ if(o.isMesh&&keyOf(o)===base) meshes.push(o); });
+    const T=protTargets(d,opt), keys=new Set([...Object.keys(T),protBase(d)].filter(Boolean)); if(!keys.size) return;
+    const meshes=[]; root.traverse(o=>{ if(o.isMesh&&keys.has(keyOf(o))) meshes.push(o); });
     if(!meshes.length) return;
     root.updateMatrixWorld(true);
     const sz=new THREE.Box3().setFromObject(root).getSize(new THREE.Vector3()), W=Math.max(sz.x,sz.z,1e-6), ws=new THREE.Vector3();
-    const ref=new THREE.Color(ING[base].c), refL=Math.max(.05,ref.r*.2126+ref.g*.7152+ref.b*.0722);
-    meshes.forEach(o=>{ (Array.isArray(o.material)?o.material:[o.material]).forEach(m=>{
-      if(!m||(!on&&!m.userData.protU)) return;
-      const U=protMat(m); o.getWorldScale(ws);
-      U.uPOn.value=on?1:0; U.uPC.value.set(P.c); U.uPC2.value.set(P.c2); U.uPLn.value=P.ln; U.uPRough.value=P.rough;
-      U.uPKind.value=PROT_KIND[p]; U.uPS.value=ws.x/W; U.uPRef.value=refL; }); });
+    meshes.forEach(o=>{ const k=keyOf(o), p=T[k], P=p&&PROTEINS[p];
+      const ref=new THREE.Color(PROT_REF[k]||(ING[k]||ING.salmon).c), refL=Math.max(.05,ref.r*.2126+ref.g*.7152+ref.b*.0722);
+      (Array.isArray(o.material)?o.material:[o.material]).forEach(m=>{
+        if(!m||(!P&&!m.userData.protU)) return;
+        const U=protMat(m); U.uPOn.value=P?1:0; if(!P) return; o.getWorldScale(ws);
+        U.uPA.value.copy(lin(P.a,P.gv)); U.uPB.value.copy(lin(P.b,P.gv)); U.uPL.value.copy(lin(P.l,P.gv));
+        U.uPLn.value=P.ln; U.uPF.value=P.lf; U.uPRough.value=P.rough; U.uPKind.value=PROT_KIND[p];
+        U.uPS.value=ws.x/W; U.uPRef.value=refL; U.uPGate.value=PROT_GATE.has(k)?1:0; }); });
   }
   function setProtein(d){ if(current&&current.userData.dishId===d.id) protApply(current,d); }
   function buildDish(d){
