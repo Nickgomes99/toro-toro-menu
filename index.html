@@ -241,6 +241,7 @@ body.arOn .rmTray,body:has(.orderView.open) .rmTray,body:has(.itemModal.open) .r
 .protRow button.on{background:rgba(255,154,42,.16);border-color:var(--o1)}
 .protRow button.on small{color:var(--o1)}
 .protRow.big{grid-template-columns:repeat(4,minmax(0,1fr))}
+.protRow:has(>button:nth-child(3):last-child){grid-template-columns:repeat(3,minmax(0,1fr))}
 @media (max-width:520px){.protRow.big{grid-template-columns:repeat(2,minmax(0,1fr))}}
 .sec h4 .protNow{font-size:12.5px;color:var(--o1);font-weight:600;margin-left:6px}
 .rmChips{display:flex;flex-wrap:wrap;gap:6px;margin-top:8px}
@@ -1235,13 +1236,78 @@ const PROTEINS = {
   // a/b = darker/lighter flesh, l = muscle lines (tofu: seared spots), ln = line strength, lf = lines across a dish,
   // g / gv = colour gain so the lit dish reads like the reference photos in AR / in the 3D view (its warm lights). Colours sampled from those photos.
   salmon:    {label:'Salmon',      c:'#fb8d58', c2:'#fff1e6', a:'#e8693a', b:'#ff9e6c', l:'#fff1e6', ln:.85, lf:40, g:[.95,.9,.88], gv:[1,.95,.95], rough:.42, price:0, desc:'Rich, buttery salmon with soft white marbling.'},
-  tuna:      {label:'Tuna',        c:'#b9464e', c2:'#dc8a86', a:'#a32f3d', b:'#cd6466', l:'#dc8a86', ln:.33, lf:18, g:[.8,.62,.66],  gv:[.93,.87,1],  rough:.5,  price:1, desc:'Deep rosy-red tuna with a clean, meaty bite.'},
+  tuna:      {label:'Tuna',        c:'#b9464e', c2:'#dc8a86', a:'#a32f3d', b:'#cd6466', l:'#dc8a86', ln:.33, lf:18, g:[.8,.62,.66],  gv:[.95,.86,.9],  rough:.5,  price:1, desc:'Deep rosy-red tuna with a clean, meaty bite.'},
   yellowtail:{label:'Yellowtail',  c:'#eaada3', c2:'#fde5de', a:'#d3837a', b:'#f8cdc4', l:'#fde5de', ln:.4,  lf:22, g:[.93,.8,.8],   gv:[1.1,.95,.94], rough:.3,  price:2, desc:'Pale pink, silky yellowtail (hamachi) with a glossy sheen.'},
-  tofu:      {label:'Crispy tofu', c:'#eeaa38', c2:'#c46a1c', a:'#d6871f', b:'#f9cc66', l:'#c46a1c', ln:.75, lf:0,  g:[.9,.8,.62],   gv:[1.02,.86,.52], rough:.72, price:0, desc:'Golden, pan-fried tofu cubes with a crisp crust. A plant-based swap.'},
+  tofu:      {label:'Crispy tofu', c:'#eeaa38', c2:'#c46a1c', a:'#d9922a', b:'#fad577', l:'#c47224', ln:.75, lf:0,  g:[.9,.8,.62],   gv:[.98,.9,.6], rough:.72, price:0, desc:'Golden, pan-fried tofu cubes with a crisp crust. A plant-based swap.'},
 };
 // looks every guest sees, even without a swap (the scans' tuna was orange; nigiri pieces share rice with the fish)
 const PROT_FIXED = {'tuna-taco':{tuna:'tuna'},'sushi-burrito':{ahiTuna:'tuna'},'sushi-platter':{maguroNigiri:'tuna',atomic:'tuna',hamachiNigiri:'yellowtail'}};
 const PROT_GATE = new Set(['maguroNigiri','atomic','hamachiNigiri','syakeNigiri','geisha','hosomaki']);
+// how each dish's protein is cut: cell = piece size (share of the dish's width), slice = overlapping slices, not dice
+const PROT_SHAPE = {'tuna-taco':{cell:.1},'classic-poke':{cell:.095},'sushi-burrito':{cell:.13},'sushi-pizza':{cell:.2,slice:1,lf:.7},
+  'jalapeno-roll':{cell:1.5,slice:1,shade:.25,lf:.3},'sunkiss':{cell:.12},'sushi-platter':{cell:0}};
+const PROT_NO = {'jalapeno-roll':['tofu']};
+// see-through sauce glazed over the protein: it takes the protein's look too, so the old colour never shows through
+const PROT_WITH = {'tuna-taco':{toroSauce:'tuna'},'classic-poke':{pokeSauce:'salmon'}};          // options a dish doesn't offer
+function protChoices(d){ return Object.keys(PROTEINS).filter(p=>!(PROT_NO[d.id]||[]).includes(p)); }
+// One protein look, shared by the 3D view (live) and the AR textures (baked with this same code).
+// q: position on the dish (dish width ~1). Splits the surface into pieces (3D Voronoi cells): every cube or slice gets
+// its own shade, grain direction and fibres, crevices between pieces, thin lighter slice edges, crust browning at cube edges.
+// BEGIN PROT_GLSL
+const PROT_GLSL = `
+uniform float uPOn,uPLn,uPF,uPS,uPKind,uPRef,uPRough,uPGate,uPCell,uPSlice,uPSeed,uPBump,uPShade; uniform vec3 uPA,uPB,uPL;
+float pH(vec3 p){ return fract(sin(dot(p,vec3(127.1,311.7,74.7)))*43758.5453); }
+vec3 pH3(vec3 p){ return fract(sin(vec3(dot(p,vec3(127.1,311.7,74.7)),dot(p,vec3(269.5,183.3,246.1)),dot(p,vec3(113.5,271.9,124.6))))*43758.5453); }
+float pN(vec3 p){ vec3 i=floor(p), f=fract(p); f=f*f*(3.-2.*f);
+  return mix(mix(mix(pH(i),pH(i+vec3(1,0,0)),f.x),mix(pH(i+vec3(0,1,0)),pH(i+vec3(1,1,0)),f.x),f.y),
+             mix(mix(pH(i+vec3(0,0,1)),pH(i+vec3(1,0,1)),f.x),mix(pH(i+vec3(0,1,1)),pH(i+vec3(1,1,1)),f.x),f.y),f.z); }
+float pF(vec3 p){ return pN(p)*.5+pN(p*2.03+1.7)*.3+pN(p*4.01+3.1)*.2; }
+vec3 pVor(vec3 p){ vec3 i=floor(p), f=fract(p); float d1=9., d2=9.; vec3 id=i;
+  for(int z=-1;z<=1;z++) for(int y=-1;y<=1;y++) for(int x=-1;x<=1;x++){
+    vec3 g=vec3(float(x),float(y),float(z)), r=g+pH3(i+g)*.8+.1-f; float d=dot(r,r);
+    if(d<d1){ d2=d1; d1=d; id=i+g; } else if(d<d2) d2=d; }
+  return vec3(sqrt(d1), sqrt(d2)-sqrt(d1), pH(id+uPSeed)); }
+// col: albedo (already shaded by the scan's own light & shade), hgt: surface relief, rgh: roughness
+void protLook(vec3 q, float shade, out vec3 col, out float hgt, out float rgh){
+  float cid=.37, edge=1.;
+  if(uPCell>0.){ vec3 sp=q/uPCell; if(uPSlice>.5) sp*=vec3(1.,1.25,.85); vec3 v=pVor(sp+uPSeed*3.7); cid=v.z; edge=v.y; }
+  float seam=uPCell>0.?1.-smoothstep(.015,.1,edge):0.;
+  vec3 qq=q+vec3(cid*17.,cid*31.,cid*7.);
+  float a=cid*6.2832; vec3 dir=normalize(vec3(cos(a),.3+.5*sin(a*1.7),sin(a)));
+  vec3 side=normalize(cross(dir,vec3(.2,1.,.1)));
+  float n1=pF(qq*7.), n2=pN(qq*55.);
+  float tint=1.+(pH(vec3(cid,1.3,2.7))-.5)*.2;
+  if(uPKind>2.5){                                    // crispy tofu
+    col=mix(uPA,uPB,clamp(.5+.9*(n1-.5)+.3*(n2-.5),0.,1.));
+    float aa=clamp(1.-fwidth(qq.x*150.)*.6,0.,1.);                       // fade detail finer than a pixel
+    float cr=mix(.5,pN(qq*150.),aa), cr2=pN(qq*60.+5.);
+    col*=1.+(cr-.5)*.16+(cr2-.5)*.12;
+    col=mix(col,uPB*1.06,smoothstep(.7,.86,cr)*.25);                    // bright crumbs
+    float sear=pF(qq*12.+3.1);
+    float edgeB=uPCell>0.?1.-smoothstep(.03,.4,edge):0.;                // fried deeper towards each cube's edges
+    col=mix(col,uPL,clamp(smoothstep(.5,.68,sear)*smoothstep(.3,.6,cr2)*.8+edgeB*edgeB*.45,0.,1.)*uPLn);
+    col=mix(col,uPL*.75,seam*.3);
+    hgt=(cr-.5)*.3+(cr2-.5)*.5-seam*1.4;
+    rgh=uPRough+(cr-.5)*.15;
+  } else {                                           // fish
+    col=mix(uPA,uPB,clamp(.5+.85*(n1-.5)+.15*(n2-.5),0.,1.));
+    float u=dot(qq,dir)*uPF+(pN(qq*5.)-.5)*3.2+sin(dot(qq,side)*9.)*.9;
+    float wid=uPKind<.5?.2:.3, dd=abs(fract(u)-.5)*2.;
+    float vis=uPKind<.5?1.:clamp((pN(qq*11.)-.22)*2.,0.,1.);
+    float ln=pow(clamp((dd-(1.-wid))/wid,0.,1.),1.5)*vis;
+    col=mix(col,uPL,ln*uPLn);
+    float aa=clamp(1.-fwidth(dot(qq,dir)*180.)*.6,0.,1.);              // fade detail finer than a pixel
+    float fib=mix(.5,pN(vec3(dot(qq,dir)*180.,dot(qq,side)*12.,dot(qq,cross(dir,side))*12.)),aa);   // fine muscle fibres along the grain
+    col*=1.+(fib-.5)*.06;
+    if(uPSlice>.5) col=mix(col,uPB*1.08,(1.-smoothstep(.04,.22,edge))*.4);           // thin slice edges look lighter
+    col=mix(col,uPA*vec3(.55,.5,.5),seam*(uPSlice>.5?.35:.55));
+    hgt=ln*(uPSlice>.5?.15:.5)+(fib-.5)*.2+(n1-.5)*.4-seam*1.4;
+    rgh=uPRough+(fib-.5)*.12;
+  }
+  col*=tint*shade;
+}
+`;
+// END PROT_GLSL
 const PROT_BASE = {'tuna-taco':'tuna','classic-poke':'salmon','sushi-pizza':'salmon','jalapeno-roll':'salmon','sunkiss':'salmon','sushi-burrito':'ahiTuna'};
 const PROT_OF_ING = {salmon:'salmon',tuna:'tuna',ahiTuna:'tuna'};
 
@@ -1292,11 +1358,11 @@ function protLabel(d){ const p=protNow(d); return p===protDefault(d)&&protBase(d
 function ingLabel(d,k){ return d&&k===protBase(d)&&protSwapped(d)?PROTEINS[protNow(d)].label:ING[k].label; }
 function protAllergens(d){ const a=[...d.allergens]; if(protNow(d)==='tofu'&&!a.includes('Soy')) a.push('Soy'); return a; }
 function protChipsHTML(d,big){
-  return `<div class="protRow${big?' big':''}" role="radiogroup" aria-label="Choose your protein">${Object.keys(PROTEINS).map(p=>{ const P=PROTEINS[p], on=p===protNow(d);
+  return `<div class="protRow${big?' big':''}" role="radiogroup" aria-label="Choose your protein">${protChoices(d).map(p=>{ const P=PROTEINS[p], on=p===protNow(d);
     return `<button data-prot="${p}" class="${on?'on':''}" role="radio" aria-checked="${on}"><i style="--pc:${P.c};--pc2:${P.c2}"></i><span><b>${p===protDefault(d)&&protBase(d)==='ahiTuna'?'Ahi tuna':P.label}</b><small>${protPriceTxt(d,p)}</small></span></button>`; }).join('')}</div>`;
 }
 function setProt(id,p){
-  const d=BY[id]; if(!d||!protBase(d)||!PROTEINS[p]||protNow(d)===p) return;
+  const d=BY[id]; if(!d||!protBase(d)||!protChoices(d).includes(p)||protNow(d)===p) return;
   if(p===protDefault(d)) delete S.prot[id]; else S.prot[id]=p;
   track('prot_'+id+'_'+p,true);
   if(V&&V.setProtein) V.setProtein(d);
@@ -2062,10 +2128,10 @@ function arHash(h){                              // "ar-<dish>~no-<ingredient>.<
   const seg=h.slice(3).split('~'), id=seg[0], d=BY[id]; if(!d) return null;
   seg.slice(1).forEach(x=>{
     if(x.startsWith('no-')){ const r=S.rm[id]||(S.rm[id]=new Set()); x.slice(3).split('.').forEach(k=>{ if(d.ings.includes(k)&&!isLocked(d,k)) r.add(k); }); }
-    if(x.startsWith('p-')&&protBase(d)&&PROTEINS[x.slice(2)]){ if(x.slice(2)===protDefault(d)) delete S.prot[id]; else S.prot[id]=x.slice(2); }
+    if(x.startsWith('p-')&&protBase(d)&&protChoices(d).includes(x.slice(2))){ if(x.slice(2)===protDefault(d)) delete S.prot[id]; else S.prot[id]=x.slice(2); }
     if(x.startsWith('pl-')&&PLATES.some(p=>p.id===x.slice(3))){ S.plate=x.slice(3); store.set('plate',S.plate); }
     if(x.startsWith('tbl-')){ const items=x.slice(4).split(',').map(e=>{ const [tid,r,pp]=e.split(':'), td=BY[tid]; if(!td||!AR_ASSETS[td.model.src]) return null;
-        return {id:tid,rm:(r?r.split('.'):[]).filter(k=>td.ings.includes(k)&&!isLocked(td,k)),p:protBase(td)&&PROTEINS[pp]&&pp!==protDefault(td)?pp:''}; }).filter(Boolean).slice(0,TABLE_MAX);
+        return {id:tid,rm:(r?r.split('.'):[]).filter(k=>td.ings.includes(k)&&!isLocked(td,k)),p:protBase(td)&&protChoices(td).includes(pp)&&pp!==protDefault(td)?pp:''}; }).filter(Boolean).slice(0,TABLE_MAX);
       if(items.length){ S.table={on:true,items}; saveTable(); } }
   });
   return id;
@@ -2127,7 +2193,7 @@ function renderPlates(){
 // ---- Whole table: several dishes in AR together
 const TABLE_MAX=6;
 S.table=(()=>{ const t=store.get('table',null); const items=(t&&Array.isArray(t.items)?t.items:[]).filter(i=>i&&BY[i.id]&&AR_ASSETS[BY[i.id].model.src]).slice(0,TABLE_MAX)
-  .map(i=>({id:i.id,rm:(i.rm||[]).filter(k=>BY[i.id].ings.includes(k)&&!isLocked(BY[i.id],k)),p:protBase(BY[i.id])&&PROTEINS[i.p]&&i.p!==protDefault(BY[i.id])?i.p:''})); return {on:!!(t&&t.on&&items.length),items}; })();
+  .map(i=>({id:i.id,rm:(i.rm||[]).filter(k=>BY[i.id].ings.includes(k)&&!isLocked(BY[i.id],k)),p:protBase(BY[i.id])&&protChoices(BY[i.id]).includes(i.p)&&i.p!==protDefault(BY[i.id])?i.p:''})); return {on:!!(t&&t.on&&items.length),items}; })();
 function tableOn(){ return !!(S.table.on&&S.table.items.length); }
 function saveTable(){ store.set('table',{on:S.table.on,items:S.table.items}); }
 function tableKey(){ return 'T|'+S.plate+'|'+S.table.items.map(i=>i.id+':'+i.rm.join('.')+(i.p?':'+i.p:'')).join(','); }
@@ -3604,56 +3670,41 @@ DISHES.forEach(d=>{ if(d.photo){ const src=photoSrc(d); if(src) S.thumbs[d.id]=s
   const lin=(hex,g)=>{ const c=new THREE.Color(hex); if(!g) return c; return new THREE.Color().setRGB(Math.pow(Math.pow(c.r,1/2.2)*g[0],2.2*1.12),Math.pow(Math.pow(c.g,1/2.2)*g[1],2.2*1.12),Math.pow(Math.pow(c.b,1/2.2)*g[2],2.2*1.12)); };
   function protMat(m){
     if(m.userData.protU) return m.userData.protU;
-    const U=m.userData.protU={uPOn:{value:0},uPA:{value:new THREE.Color()},uPB:{value:new THREE.Color()},uPL:{value:new THREE.Color()},uPLn:{value:0},uPF:{value:20},uPS:{value:1},uPKind:{value:0},uPRef:{value:.4},uPRough:{value:.5},uPGate:{value:0}};
+    const U=m.userData.protU={uPOn:{value:0},uPA:{value:new THREE.Color()},uPB:{value:new THREE.Color()},uPL:{value:new THREE.Color()},uPLn:{value:0},uPF:{value:20},uPS:{value:1},uPKind:{value:0},uPRef:{value:.4},uPRough:{value:.5},uPGate:{value:0},uPCell:{value:0},uPSlice:{value:0},uPSeed:{value:0},uPBump:{value:.012},uPShade:{value:.6}};
     const prev=m.onBeforeCompile;
     m.onBeforeCompile=(sh,r)=>{ if(prev) prev(sh,r); Object.assign(sh.uniforms,U);
       sh.vertexShader='varying vec3 vPObj;\n'+sh.vertexShader.replace('#include <begin_vertex>','#include <begin_vertex>\n  vPObj=position;');
-      sh.fragmentShader=`varying vec3 vPObj; uniform float uPOn,uPLn,uPF,uPS,uPKind,uPRef,uPRough,uPGate; uniform vec3 uPA,uPB,uPL;
-float pH(vec3 p){ return fract(sin(dot(p,vec3(127.1,311.7,74.7)))*43758.5453); }
-float pN(vec3 p){ vec3 i=floor(p), f=fract(p); f=f*f*(3.-2.*f);
-  return mix(mix(mix(pH(i),pH(i+vec3(1,0,0)),f.x),mix(pH(i+vec3(0,1,0)),pH(i+vec3(1,1,0)),f.x),f.y),
-             mix(mix(pH(i+vec3(0,0,1)),pH(i+vec3(1,0,1)),f.x),mix(pH(i+vec3(0,1,1)),pH(i+vec3(1,1,1)),f.x),f.y),f.z); }
-`+sh.fragmentShader
+      sh.fragmentShader='varying vec3 vPObj; float pHgt=0., pW=0., pRgh=.5;\n'+PROT_GLSL+sh.fragmentShader
         .replace('#include <map_fragment>',`#include <map_fragment>
   if(uPOn>.5){
     vec3 o=sqrt(max(diffuseColor.rgb,0.));
     float mx=max(o.r,max(o.g,o.b)), mn=min(o.r,min(o.g,o.b)), sat=(mx-mn)/max(mx,1e-3);
-    float g=mix(1.,clamp((sat-.1)/.12,0.,1.)*step(o.g-.02,o.r)*step(o.b-.02,o.r)*clamp((mx-.12)/.1,0.,1.),uPGate);   // only fish-coloured texels when rice shares the piece
+    pW=mix(1.,clamp((sat-.1)/.12,0.,1.)*step(o.g-.02,o.r)*step(o.b-.02,o.r)*clamp((mx-.12)/.1,0.,1.),uPGate);   // fish texels only, where rice shares the piece
     float lum=dot(diffuseColor.rgb,vec3(.2126,.7152,.0722));
-    float shade=mix(1.,clamp(lum/uPRef,.6,1.25),.5);
-    vec3 q=vPObj*uPS;
-    float n1=pN(q*7.)*.65+pN(q*19.)*.35, n2=pN(q*60.);
-    vec3 col;
-    if(uPKind>2.5){                                  // crispy tofu: golden crust, crumbs, pan-seared spots
-      col=mix(uPA,uPB,clamp(.5+.9*(n1-.5)+.3*(n2-.5),0.,1.));
-      float cr=pN(q*230.); col*=1.+(cr-.5)*.22;
-      col=mix(col,uPB*1.06,smoothstep(.68,.85,cr)*.3);
-      float sear=pN(q*14.+3.1)*.7+pN(q*42.)*.3;
-      col=mix(col,uPL,smoothstep(.55,.7,sear)*smoothstep(.35,.6,pN(q*90.))*uPLn);
-    } else {                                         // fish: soft colour drift + curved muscle lines
-      col=mix(uPA,uPB,clamp(.5+.85*(n1-.5)+.15*(n2-.5),0.,1.));
-      vec3 dir=uPKind<.5?vec3(.9,.35,.55):uPKind<1.5?vec3(.3,.85,.45):vec3(.35,.8,.5);
-      float u=dot(q,normalize(dir))*uPF+(pN(q*5.)-.5)*3.2+sin(dot(q,vec3(-.4,.2,.9))*9.)*.9;
-      float wid=uPKind<.5?.2:.26, dd=abs(fract(u)-.5)*2.;
-      float vis=uPKind<.5?1.:clamp((pN(q*11.)-.3)*2.2,0.,1.);
-      col=mix(col,uPL,pow(clamp((dd-(1.-wid))/wid,0.,1.),1.5)*vis*uPLn);
-    }
-    diffuseColor.rgb=mix(diffuseColor.rgb,col*shade,g);
+    float shade=pow(clamp(lum/uPRef,.3,1.4),uPShade);
+    vec3 col; protLook(vPObj*uPS,shade,col,pHgt,pRgh);
+    diffuseColor.rgb=mix(diffuseColor.rgb,col,pW);
   }`)
         .replace('#include <emissivemap_fragment>',`#include <emissivemap_fragment>
-  if(uPOn>.5) totalEmissiveRadiance=mix(totalEmissiveRadiance,diffuseColor.rgb*dot(totalEmissiveRadiance,vec3(.333)),1.-uPGate*.5);`)
+  if(uPOn>.5) totalEmissiveRadiance=mix(totalEmissiveRadiance,diffuseColor.rgb*dot(totalEmissiveRadiance,vec3(.333)),pW);`)
         .replace('#include <roughnessmap_fragment>',`#include <roughnessmap_fragment>
-  if(uPOn>.5&&uPGate<.5) roughnessFactor=uPRough;`);
+  if(uPOn>.5) roughnessFactor=mix(roughnessFactor,pRgh,pW);`)
+        .replace('#include <normal_fragment_maps>',`#include <normal_fragment_maps>
+  if(uPOn>.5){                                       // surface relief: grain, crumbs and the crevices between pieces
+    vec3 dpx=dFdx(-vViewPosition), dpy=dFdy(-vViewPosition);
+    vec3 r1=cross(dpy,normal), r2=cross(normal,dpx); float det=dot(dpx,r1);
+    vec2 dh=vec2(dFdx(pHgt),dFdy(pHgt))*uPBump*pW;
+    normal=normalize(abs(det)*normal-sign(det)*(dh.x*r1+dh.y*r2));
+  }`);
     };
     const ck=m.customProgramCacheKey&&m.customProgramCacheKey.bind(m);
-    m.customProgramCacheKey=()=>(ck?ck():'')+'|prot2';
+    m.customProgramCacheKey=()=>(ck?ck():'')+'|prot3';
     m.needsUpdate=true; return U;
   }
-  // which ingredient gets which look on this dish: the dish's fixed looks (tuna is always the deep-red tuna)
-  // plus the guest's swap. opt.baked: the model's texture already carries the fixed looks (AR files).
   function protTargets(d,opt){
     const t={...(opt&&opt.baked?{}:PROT_FIXED[d.id]||{})}, base=protBase(d);
     if(base){ const p=protNow(d); if(p!==protDefault(d)) t[base]=p; else if(!(opt&&opt.baked)&&PROT_FIXED[d.id]&&PROT_FIXED[d.id][base]) t[base]=p; }
+    for(const [k,under] of Object.entries(PROT_WITH[d.id]||{})) if(t[under]) t[k]=t[under];
     return t;
   }
   // root: a dish (or AR model) holding the protein's meshes. keyOf(mesh) -> ingredient key.
@@ -3671,7 +3722,8 @@ float pN(vec3 p){ vec3 i=floor(p), f=fract(p); f=f*f*(3.-2.*f);
         if(!m||(!P&&!m.userData.protU)) return;
         const U=protMat(m); U.uPOn.value=P?1:0; if(!P) return; o.getWorldScale(ws);
         U.uPA.value.copy(lin(P.a,P.gv)); U.uPB.value.copy(lin(P.b,P.gv)); U.uPL.value.copy(lin(P.l,P.gv));
-        U.uPLn.value=P.ln; U.uPF.value=P.lf; U.uPRough.value=P.rough; U.uPKind.value=PROT_KIND[p];
+        U.uPLn.value=P.ln; U.uPF.value=P.lf*((PROT_SHAPE[d.id]||{}).lf||1); U.uPRough.value=P.rough; U.uPKind.value=PROT_KIND[p];
+        const sh=PROT_SHAPE[d.id]||{}; U.uPCell.value=PROT_GATE.has(k)?0:(sh.cell||0); U.uPSlice.value=sh.slice?1:0; U.uPShade.value=sh.shade??.6; U.uPSeed.value=(d.id.length*7.31)%10;
         U.uPS.value=ws.x/W; U.uPRef.value=refL; U.uPGate.value=PROT_GATE.has(k)?1:0; }); });
   }
   function setProtein(d){ if(current&&current.userData.dishId===d.id) protApply(current,d); }
