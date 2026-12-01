@@ -228,6 +228,21 @@ body.arOn .rmTray,body:has(.orderView.open) .rmTray,body:has(.itemModal.open) .r
 .rmTray.min{width:auto;padding:0;border-radius:22px}
 .rmPill{display:flex;align-items:center;gap:10px;height:42px;padding:0 8px 0 16px;border:0;background:none;color:#fff;font-size:13px;font-weight:600;cursor:pointer;white-space:nowrap}
 .rmPill b{height:30px;padding:0 12px;border-radius:15px;background:var(--o1);color:#2a1405;display:grid;place-items:center;font-size:12.5px}
+/* protein swap */
+.protSec{margin-top:14px}
+.protSec>b{display:block;font-size:12px;letter-spacing:.08em;text-transform:uppercase;color:var(--dim);margin-bottom:8px}
+.protRow{display:grid;grid-template-columns:repeat(2,minmax(0,1fr));gap:8px}
+.protRow button{display:flex;align-items:center;gap:9px;min-height:48px;padding:7px 10px;border-radius:14px;background:rgba(255,255,255,.07);border:1px solid var(--line2);color:#fff;text-align:left;cursor:pointer;transition:background .2s,border-color .2s,transform .15s}
+.protRow button:active{transform:scale(.97)}
+.protRow button i{width:24px;height:24px;border-radius:7px;flex:none;background:repeating-linear-gradient(125deg,var(--pc) 0 5px,var(--pc2) 5px 6.5px,var(--pc) 6.5px 10px);box-shadow:inset 0 -3px 6px rgba(0,0,0,.18)}
+.protRow button span{display:flex;flex-direction:column;line-height:1.2;min-width:0}
+.protRow button b{font-size:13.5px;font-weight:700}
+.protRow button small{font-size:11.5px;color:var(--dim);font-weight:600}
+.protRow button.on{background:rgba(255,154,42,.16);border-color:var(--o1)}
+.protRow button.on small{color:var(--o1)}
+.protRow.big{grid-template-columns:repeat(4,minmax(0,1fr))}
+@media (max-width:520px){.protRow.big{grid-template-columns:repeat(2,minmax(0,1fr))}}
+.sec h4 .protNow{font-size:12.5px;color:var(--o1);font-weight:600;margin-left:6px}
 .rmChips{display:flex;flex-wrap:wrap;gap:6px;margin-top:8px}
 .rmChips button{display:inline-flex;align-items:center;gap:6px;height:30px;padding:0 10px;border-radius:15px;background:rgba(255,255,255,.08);border:1px solid var(--line2);color:#fff;font-size:12.5px;font-weight:600;cursor:pointer}
 .rmChips button em{font-style:normal;text-decoration:line-through;text-decoration-thickness:1.5px}
@@ -1213,6 +1228,18 @@ const OPTS = {
 const LOCATIONS = ['Toronto','Liberty Village','York Mills','Scarborough','Markham','Vaughan','Mississauga','Calgary'];
 const HST = .13;
 
+// ---- Protein swap: each fish dish's main protein can be switched out.
+// price = upcharge when it replaces the dish's own protein (placeholder prices, confirm with the restaurant).
+// c = flesh colour, c2 = fat lines / streaks, ln = how strong the lines are, rough = surface roughness.
+const PROTEINS = {
+  salmon:    {label:'Salmon',     c:'#ff8656', c2:'#fff0e2', ln:.85, rough:.42, price:0, desc:'Rich, buttery salmon with soft white marbling.'},
+  tuna:      {label:'Tuna',       c:'#a3192c', c2:'#701020', ln:.45, rough:.4,  price:1, desc:'Deep-red tuna with a clean, meaty bite.'},
+  yellowtail:{label:'Yellowtail', c:'#f3d2bd', c2:'#e48a8c', ln:.55, rough:.38, price:2, desc:'Pale, silky yellowtail (hamachi) with a rosy blush.'},
+  tofu:      {label:'Tofu',       c:'#f2ead3', c2:'#ddd2b3', ln:.18, rough:.7,  price:0, desc:'Soft, cream-white tofu cubes. A plant-based swap.'},
+};
+const PROT_BASE = {'tuna-taco':'tuna','classic-poke':'salmon','sushi-pizza':'salmon','jalapeno-roll':'salmon','sunkiss':'salmon','sushi-burrito':'ahiTuna'};
+const PROT_OF_ING = {salmon:'salmon',tuna:'tuna',ahiTuna:'tuna'};
+
 
 /* =========================================================
    STATE + HELPERS
@@ -1248,7 +1275,41 @@ function removeIng(id,k){
 }
 function restoreIng(id,k){ const r=S.rm[id]; if(!r||!r.has(k)) return; r.delete(k); if(S.dish&&S.dish.id===id&&V&&V.restoreAnim) V.restoreAnim(k); syncRemovedUI(id); toast(`${ING[k].label} added back`); }
 function resetIng(id){ const r=S.rm[id]; if(!r||!r.size) return; [...r].forEach(k=>{if(S.dish&&S.dish.id===id&&V&&V.restoreAnim)V.restoreAnim(k)}); r.clear(); syncRemovedUI(id); toast('All ingredients back'); }
-function rmChipsHTML(d){return remList(d).map(k=>`<button data-restore="${k}" aria-label="Add ${esc(ING[k].label)} back"><i style="background:${ING[k].c}"></i><em>${esc(ING[k].label)}</em><span>↺</span></button>`).join('')}
+/* ---------- swap the protein (Salmon / Tuna / Yellowtail / Tofu) ---------- */
+S.prot={};
+function protBase(d){ return d&&PROT_BASE[d.id]||null; }                       // ingredient key of the dish's protein
+function protDefault(d){ const b=protBase(d); return b?PROT_OF_ING[b]:null; }
+function protNow(d){ const b=protBase(d); return b?(S.prot[d.id]||protDefault(d)):null; }
+function protSwapped(d){ const p=protNow(d); return !!p&&p!==protDefault(d); }
+function protCost(d,p){ p=p||protNow(d); return p&&p!==protDefault(d)?PROTEINS[p].price:0; }
+function protPriceTxt(d,p){ return p===protDefault(d)?'Included':PROTEINS[p].price?'+'+money(PROTEINS[p].price):'No charge'; }
+function protLabel(d){ const p=protNow(d); return p===protDefault(d)&&protBase(d)==='ahiTuna'?'Ahi tuna':PROTEINS[p].label; }
+function ingLabel(d,k){ return d&&k===protBase(d)&&protSwapped(d)?PROTEINS[protNow(d)].label:ING[k].label; }
+function protAllergens(d){ const a=[...d.allergens]; if(protNow(d)==='tofu'&&!a.includes('Soy')) a.push('Soy'); return a; }
+function protChipsHTML(d,big){
+  return `<div class="protRow${big?' big':''}" role="radiogroup" aria-label="Choose your protein">${Object.keys(PROTEINS).map(p=>{ const P=PROTEINS[p], on=p===protNow(d);
+    return `<button data-prot="${p}" class="${on?'on':''}" role="radio" aria-checked="${on}"><i style="--pc:${P.c};--pc2:${P.c2}"></i><span><b>${p===protDefault(d)&&protBase(d)==='ahiTuna'?'Ahi tuna':P.label}</b><small>${protPriceTxt(d,p)}</small></span></button>`; }).join('')}</div>`;
+}
+function setProt(id,p){
+  const d=BY[id]; if(!d||!protBase(d)||!PROTEINS[p]||protNow(d)===p) return;
+  if(p===protDefault(d)) delete S.prot[id]; else S.prot[id]=p;
+  track('prot_'+id+'_'+p,true);
+  if(V&&V.setProtein) V.setProtein(d);
+  syncProtUI(d);
+  if(AR.open&&AR.id===id) prepareAR(id).catch(()=>{});
+  toast(`${protLabel(d)} ${p===protDefault(d)?'is back':'swapped in'}${protCost(d)?' · +'+money(protCost(d)):''}`);
+}
+function syncProtUI(d){
+  document.querySelectorAll(`[data-protfor="${d.id}"]`).forEach(el=>{ el.innerHTML=protChipsHTML(d,el.dataset.big==='1'); });
+  if(S.dish===d){
+    const k=protBase(d), card=document.querySelector(`#ingList .ingp[data-ing="${k}"]`);
+    if(card){ const h=card.querySelector('h3'), p=card.querySelector('.ingDesc'); if(h) h.textContent=ingLabel(d,k); if(p) p.textContent=protSwapped(d)?PROTEINS[protNow(d)].desc:(ING_DESC[k]||''); }
+    const pr=$('#heroProt'); if(pr) pr.textContent=protLabel(d);
+    loadPartImgs(d,true);
+  }
+  if(S.item===d&&$('#itemModal').classList.contains('open')){ renderItem(); }
+}
+function rmChipsHTML(d){return remList(d).map(k=>`<button data-restore="${k}" aria-label="Add ${esc(ingLabel(d,k))} back"><i style="background:${ING[k].c}"></i><em>${esc(ingLabel(d,k))}</em><span>↺</span></button>`).join('')}
 function renderRmTray(){
   const t=$('#rmTray'), d=S.dish; if(!t) return;
   if(!d||!remList(d).length){t.classList.remove('show');return}
@@ -1380,11 +1441,12 @@ function addToCart(d,qty,size,adds,fromEl){
   const o=d.opts||OPTS[d.cat]; let unit=d.price; const labels=[];
   if(o.size){unit+=o.size[size][1]; if(size) labels.push(o.size[size][0])}
   o.adds.forEach((a,i)=>{if(adds.has(i)){unit+=a[1];labels.push(a[0])}});
+  const pr=protSwapped(d)?protNow(d):''; if(pr){ unit+=protCost(d); labels.unshift(PROTEINS[pr].label+' instead of '+ING[protBase(d)].label.replace(/^Fresh /,'').toLowerCase()); }
   const pl=plateFor(d); if(pl) labels.push(pl.name+' plate');
   const rem=remList(d);                                     // ingredients the guest left out (price unchanged)
-  const key=d.id+'|'+size+'|'+[...adds].sort().join(',')+'|-'+rem.join(',')+'|'+(pl?pl.id:'');
+  const key=d.id+'|'+size+'|'+[...adds].sort().join(',')+'|-'+rem.join(',')+'|'+(pl?pl.id:'')+'|'+pr;
   const ex=S.cart.find(c=>c.key===key);
-  if(ex) ex.qty+=qty; else S.cart.push({key,id:d.id,name:d.name,opts:labels.join(' · '),rem:rem.map(k=>ING[k].label),unit,qty});
+  if(ex) ex.qty+=qty; else S.cart.push({key,id:d.id,name:d.name,opts:labels.join(' · '),rem:rem.map(k=>ingLabel(d,k)),prot:pr,unit,qty});
   fly(fromEl); setTimeout(saveCart,550); track('cart_'+d.id);
   toast(`Added ${qty>1?qty+' × ':''}${d.name}`);
 }
@@ -1603,7 +1665,8 @@ function renderStory(){
       <div class="panel glass rv" data-tapIng="${k}">
         <div class="num">${String(i+1).padStart(2,'0')} / ${String(n).padStart(2,'0')}</div>
         <div class="sw loading" data-part="${k}" style="--c:${ING[k].c}"></div>
-        <h3>${ING[k].label}</h3><p>${ING_DESC[k]||''}</p>
+        <h3>${ingLabel(d,k)}</h3><p class="ingDesc">${protSwapped(d)&&k===protBase(d)?PROTEINS[protNow(d)].desc:(ING_DESC[k]||'')}</p>
+        ${k===protBase(d)?`<div class="protSec"><b>Swap the protein</b><div data-protfor="${d.id}">${protChipsHTML(d)}</div></div>`:''}
         <div class="find">Tap to find it on the dish ↺</div>
         ${isLocked(d,k)?`<div class="lockNote">🔒 Needed for the dish</div>`:`<button class="rmBtn" data-rm="${k}" aria-pressed="false">Remove</button>`}
       </div></section>`).join('');
@@ -1628,10 +1691,13 @@ function applyPartImgs(d,imgs){
   document.querySelectorAll('#ingList [data-part]').forEach(el=>{
     const src=imgs[el.dataset.part];
     if(!src){ el.classList.remove('loading'); return; }
-    const im=new Image(); im.className='partimg'; im.alt=ING[el.dataset.part].label; im.src=src; el.replaceWith(im);
+    if(el.tagName==='IMG'){ if(el.getAttribute('src')!==src){ el.src=src; el.alt=ingLabel(d,el.dataset.part); } return; }
+    const im=new Image(); im.className='partimg'; im.dataset.part=el.dataset.part; im.alt=ingLabel(d,el.dataset.part); im.src=src; el.replaceWith(im);
   });
 }
-function loadPartImgs(d){ if(V&&V.partImages) V.partImages(d).then(imgs=>applyPartImgs(d,imgs)).catch(e=>console.warn('parts',e)); }
+function loadPartImgs(d,fresh){ if(V&&V.partImages) V.partImages(d,fresh).then(imgs=>applyPartImgs(d,imgs)).catch(e=>console.warn('parts',e)); }
+document.addEventListener('click',e=>{ const b=e.target.closest('[data-prot]'), w=b&&b.closest('[data-protfor]'); if(!w) return;
+  e.stopPropagation(); e.preventDefault(); setProt(w.dataset.protfor,b.dataset.prot); },true);
 function photoSrc(d){ const el=d.photo&&document.getElementById(d.photo.id); return el?el.textContent.trim():''; }
 function openPhoto(id){
   const d=BY[id]; if(!d||!d.photo) return;
@@ -1776,7 +1842,7 @@ function lineUnit(){
   const d=S.item, o=d.opts||OPTS[d.cat]; let u=d.price;
   if(o.size) u+=o.size[S.size][1];
   o.adds.forEach((a,i)=>{if(S.adds.has(i)) u+=a[1]});
-  return u;
+  return u+protCost(d);
 }
 function updateBuy(){ if(!S.item) return; $('#qty').textContent=S.qty; $('#addPrice').textContent=money(lineUnit()*S.qty); }
 function openItem(id){
@@ -1795,12 +1861,13 @@ function renderItem(){
       <div class="heroBtns" style="margin-top:10px"><button class="v3d" data-view="${d.id}" style="height:36px;padding:0 14px">View in 3D ↗</button><button class="v3d" data-ar="${d.id}" style="height:36px;padding:0 14px">View in AR ◎</button>
       <button class="heart glass ${S.favs.has(d.id)?'on':''}" data-fav="${d.id}" style="width:36px;height:36px;border-radius:12px" aria-label="Save">${HEART}</button></div></div></div>
     <p class="desc">${esc(d.desc)}</p>
+    ${protBase(d)?`<div class="sec"><h4>Protein <small class="protNow">${esc(protLabel(d))}${protCost(d)?' · +'+money(protCost(d)):''}</small></h4><div data-protfor="${d.id}" data-big="1">${protChipsHTML(d,true)}</div></div>`:''}
     <div class="sec"><h4>Customize</h4>
       ${o.size?`<div class="row"><span class="l">Size</span><div class="seg">${o.size.map((s,i)=>`<button data-size="${i}" class="${i===S.size?'on':''}">${s[0]}${s[1]?` <small>+$${s[1]}</small>`:''}</button>`).join('')}</div></div>`:''}
       ${o.adds.map((a,i)=>`<div class="row"><span class="l">${a[0]}${a[1]?`<small>+${money(a[1])}</small>`:''}</span><button class="tog ${S.adds.has(i)?'on':''}" data-add="${i}" role="switch" aria-checked="${S.adds.has(i)}" aria-label="${esc(a[0])}"></button></div>`).join('')}
     </div>
     ${remList(d).length?`<div class="sec"><h4>Removed</h4><div class="rmChips">${rmChipsHTML(d)}</div><p class="rmNote">${RM_NOTE}</p></div>`:''}
-    <div class="sec"><h4>Contains</h4><div class="allerg">${d.allergens.map(a=>`<span class="${avoidAllergens().has(a)?'hit':''}">${a}</span>`).join('')}</div>
+    <div class="sec"><h4>Contains</h4><div class="allerg">${protAllergens(d).map(a=>`<span class="${avoidAllergens().has(a)?'hit':''}">${a}</span>`).join('')}</div>
       <p class="note">Options and allergens are placeholders. Confirm with the restaurant before launch.</p></div>`;
   updateBuy();
 }
@@ -1934,38 +2001,144 @@ function usdzWithout(buf,rm){                     // iPhone: cut the removed ing
   f.data=new TextEncoder().encode(t);
   return zipUSDZ(files);
 }
-function glbWithout(buf,rm){                      // Android: leave the removed ingredients' nodes out of the scene
+// ---- Protein swap in AR files: the protein gets its own material with a small repeating texture,
+// made on the phone (no extra downloads, no rebuilt models).
+const PROT_TILE=8, protTileCache={};
+function protTile(p,glow){                        // a seamless 256px texture of the protein, as JPEG bytes
+  const key=p+(glow?'_glow':''); if(protTileCache[key]) return protTileCache[key];
+  return protTileCache[key]=new Promise((res,rej)=>{
+    const N=256, cv=document.createElement('canvas'); cv.width=cv.height=N; const g=cv.getContext('2d'), im=g.createImageData(N,N), P=PROTEINS[p];
+    const hex=h=>[1,3,5].map(i=>parseInt(h.slice(i,i+2),16)), c1=hex(P.c), c2=hex(P.c2), T=Math.PI*2/N;
+    const nz=(x,y)=>.5+.25*Math.sin(T*(3*x+2*y)+1.3*Math.sin(T*5*y))+.15*Math.sin(T*(7*x-4*y)+2)+.1*Math.sin(T*(13*x+11*y));   // periodic, so it tiles
+    for(let y=0;y<N;y++) for(let x=0;x<N;x++){
+      const n=nz(x,y); let m=0, lift=0;
+      if(p==='salmon'){ const w=Math.sin(T*(3*x+2*y)+.9*Math.sin(T*2*y)+n*1.3); m=Math.max(0,Math.min(1,(w-.8)/.14))*P.ln; lift=Math.max(0,-w)*.06; }
+      else if(p==='tuna'){ const w=Math.sin(T*(2*x+3*y)+n*3.5); m=Math.max(0,(w-.55)/.45)*P.ln; }
+      else if(p==='yellowtail'){ const w=Math.sin(T*(2*x+2*y)+n*2.2); m=Math.max(0,(w-.82)/.16)*P.ln; lift=Math.max(0,(-w-.4)/.6)*.12; }
+      else { const h=Math.sin(T*(23*x+5*y))*Math.sin(T*(7*x-29*y))*Math.sin(T*(31*x+13*y)); m=(h>.55?.9:0)+n*.1; }
+      const k=(.9+.2*n)*(glow?.2:1), i=(y*N+x)*4;
+      for(let c=0;c<3;c++){ let v=c1[c]*(1-m)+c2[c]*m; v+= (255-v)*lift; im.data[i+c]=Math.max(0,Math.min(255,v*k)); }
+      im.data[i+3]=255;
+    }
+    g.putImageData(im,0,0);
+    cv.toBlob(b=>b?b.arrayBuffer().then(a=>res(new Uint8Array(a))):rej(new Error('protein texture')),'image/jpeg',.88);
+  }).catch(e=>{ delete protTileCache[key]; throw e; });
+}
+// iPhone: point the protein's mesh at a new material that repeats the protein texture
+async function usdaProt(t,d,p){
+  const base=protBase(d); if(!base||!p||p===protDefault(d)) return {t,files:[]};
+  const open='#<ing '+base+'>', a=t.indexOf(open), b=a<0?-1:t.indexOf('#</ing '+base+'>',a);
+  if(a<0||b<0) return {t,files:[]};
+  t=t.slice(0,a)+t.slice(a,b).split('</Dish/Looks/Food>').join('</Dish/Looks/Prot>')+t.slice(b);
+  const L='def Scope "Looks"', li=t.indexOf(L), lb=li<0?-1:t.indexOf('{',li); if(lb<0) return {t,files:[]};
+  const P=PROTEINS[p], img='prot_'+p+'.jpg', glow='prot_'+p+'_glow.jpg', M='</Dish/Looks/Prot';
+  const tex=(nm,file)=>`
+            def Shader "${nm}"
+            {
+                uniform token info:id = "UsdUVTexture"
+                asset inputs:file = @${file}@
+                float2 inputs:st.connect = ${M}/Tile.outputs:result>
+                token inputs:sourceColorSpace = "sRGB"
+                token inputs:wrapS = "repeat"
+                token inputs:wrapT = "repeat"
+                float3 outputs:rgb
+            }
+`;
+  const mat=`
+        def Material "Prot"
+        {
+            token outputs:surface.connect = ${M}/Surface.outputs:surface>
+
+            def Shader "Surface"
+            {
+                uniform token info:id = "UsdPreviewSurface"
+                color3f inputs:diffuseColor.connect = ${M}/Albedo.outputs:rgb>
+                color3f inputs:emissiveColor.connect = ${M}/Glow.outputs:rgb>
+                float inputs:metallic = 0
+                float inputs:roughness = ${P.rough}
+                int inputs:useSpecularWorkflow = 0
+                token outputs:surface
+            }
+
+            def Shader "StReader"
+            {
+                uniform token info:id = "UsdPrimvarReader_float2"
+                float2 inputs:fallback = (0, 0)
+                token inputs:varname = "st"
+                float2 outputs:result
+            }
+
+            def Shader "Tile"
+            {
+                uniform token info:id = "UsdTransform2d"
+                float2 inputs:in.connect = ${M}/StReader.outputs:result>
+                float2 inputs:scale = (${PROT_TILE}, ${PROT_TILE})
+                float2 outputs:result
+            }
+${tex('Albedo',img)}${tex('Glow',glow)}        }
+`;
+  t=t.slice(0,lb+1)+mat+t.slice(lb+1);
+  const [ti,tg]=await Promise.all([protTile(p),protTile(p,true)]);
+  return {t,files:[{name:img,data:ti},{name:glow,data:tg}]};
+}
+// Android: leave the removed ingredients' nodes out of the scene, and give a swapped protein its own material
+async function glbWithout(buf,rm,d,p){
   const u=new Uint8Array(buf), dv=new DataView(u.buffer,u.byteOffset,u.byteLength), jl=dv.getUint32(12,true);
   const j=JSON.parse(new TextDecoder().decode(u.subarray(20,20+jl))), drop=new Set(rm.map(k=>'ing_'+k));
   j.scenes[j.scene||0].nodes=j.scenes[j.scene||0].nodes.filter(i=>!drop.has(j.nodes[i].name));
-  const js=new TextEncoder().encode(JSON.stringify(j)), pad=(4-js.length%4)%4, rest=u.subarray(20+jl);
-  const out=new Uint8Array(20+js.length+pad+rest.length), o=new DataView(out.buffer);
+  let bin=u.subarray(20+jl+8, 20+jl+8+dv.getUint32(20+jl,true)), extra=[];
+  const base=d&&protBase(d);
+  if(base&&p&&p!==protDefault(d)){
+    const node=j.nodes.find(n=>n.name==='ing_'+base);
+    if(node&&node.mesh!=null){
+      const [ti,tg]=await Promise.all([protTile(p),protTile(p,true)]);
+      let off=bin.length; const add=data=>{ const pad=(4-off%4)%4; off+=pad; extra.push(new Uint8Array(pad),data); j.bufferViews.push({buffer:0,byteOffset:off,byteLength:data.length}); off+=data.length; return j.bufferViews.length-1; };
+      j.images=j.images||[]; j.textures=j.textures||[]; j.samplers=j.samplers||[];
+      j.samplers.push({magFilter:9729,minFilter:9987,wrapS:10497,wrapT:10497}); const smp=j.samplers.length-1;
+      j.images.push({bufferView:add(ti),mimeType:'image/jpeg'}); j.textures.push({source:j.images.length-1,sampler:smp}); const t0=j.textures.length-1;
+      j.images.push({bufferView:add(tg),mimeType:'image/jpeg'}); j.textures.push({source:j.images.length-1,sampler:smp}); const t1=j.textures.length-1;
+      const xf={KHR_texture_transform:{scale:[PROT_TILE,PROT_TILE]}};
+      j.materials.push({name:'prot_'+p,pbrMetallicRoughness:{baseColorFactor:[1,1,1,1],metallicFactor:0,roughnessFactor:PROTEINS[p].rough,baseColorTexture:{index:t0,extensions:xf}},
+        emissiveTexture:{index:t1,extensions:xf},emissiveFactor:[1,1,1],doubleSided:true});
+      const mi=j.materials.length-1;
+      j.meshes[node.mesh].primitives.forEach(pr=>pr.material=mi);
+      j.extensionsUsed=[...new Set([...(j.extensionsUsed||[]),'KHR_texture_transform'])];
+      j.buffers[0].byteLength=off;
+    }
+  }
+  const binLen=bin.length+extra.reduce((s,x)=>s+x.length,0), binPad=(4-binLen%4)%4;
+  if(extra.length) j.buffers[0].byteLength=binLen;
+  const js=new TextEncoder().encode(JSON.stringify(j)), pad=(4-js.length%4)%4;
+  const out=new Uint8Array(20+js.length+pad+8+binLen+binPad), o=new DataView(out.buffer);
   o.setUint32(0,0x46546C67,true); o.setUint32(4,2,true); o.setUint32(8,out.length,true);
   o.setUint32(12,js.length+pad,true); o.setUint32(16,0x4E4F534A,true);
-  out.set(js,20); out.fill(0x20,20+js.length,20+js.length+pad); out.set(rest,20+js.length+pad);
+  out.set(js,20); out.fill(0x20,20+js.length,20+js.length+pad);
+  let q=20+js.length+pad; o.setUint32(q,binLen+binPad,true); o.setUint32(q+4,0x004E4942,true); q+=8;
+  out.set(bin,q); q+=bin.length; extra.forEach(x=>{ out.set(x,q); q+=x.length; });
   return new Blob([out],{type:'model/gltf-binary'});
 }
 // the AR file for a dish as the guest has it: the prebuilt file when nothing is removed (keeps the Order banner on iPhone)
-function arKey(id){ const d=BY[id], pl=plateFor(d); return id+'|'+(d?remList(d).join(','):'')+'|'+(pl?pl.id:''); }
+function arKey(id){ const d=BY[id], pl=plateFor(d); return id+'|'+(d?remList(d).join(','):'')+'|'+(pl?pl.id:'')+'|'+(d&&protSwapped(d)?protNow(d):''); }
 const arCustomCache={};
 async function arAssetFor(d,kind){
-  const rm=remList(d), pl=kind==='usdz'?plateFor(d):null, key=arKey(d.id), base=await arAsset(d.model.src,kind);
-  if(!rm.length&&!pl) return {...base,key};
-  const ck=d.id+'|'+rm.join(',')+'|'+(pl?pl.id:'')+'.'+kind; if(arCustomCache[ck]) return {...arCustomCache[ck],key};
-  const buf=await base.blob.arrayBuffer(), blob=kind==='usdz'?await usdzCustom(buf,rm,pl,d):glbWithout(buf,rm);
+  const rm=remList(d), pl=kind==='usdz'?plateFor(d):null, pr=protSwapped(d)?protNow(d):'', key=arKey(d.id), base=await arAsset(d.model.src,kind);
+  if(!rm.length&&!pl&&!pr) return {...base,key};
+  const ck=d.id+'|'+rm.join(',')+'|'+(pl?pl.id:'')+'|'+pr+'.'+kind; if(arCustomCache[ck]) return {...arCustomCache[ck],key};
+  const buf=await base.blob.arrayBuffer(), blob=kind==='usdz'?await usdzCustom(buf,rm,pl,d,pr):await glbWithout(buf,rm,d,pr);
   for(const k in arCustomCache) if(k.startsWith(d.id+'|')&&k.endsWith('.'+kind)){ URL.revokeObjectURL(arCustomCache[k].url); delete arCustomCache[k]; }
   arCustomCache[ck]={url:URL.createObjectURL(blob),blob,hosted:false,custom:true};
   return {...arCustomCache[ck],key};
 }
-function arNoHash(d){ const rm=d?remList(d):[]; return rm.length?'~no-'+rm.join('.'):''; }
+function arNoHash(d){ const rm=d?remList(d):[]; return (rm.length?'~no-'+rm.join('.'):'')+(d&&protSwapped(d)?'~p-'+protNow(d):''); }
 function arHash(h){                              // "ar-<dish>~no-<ingredient>.<ingredient>" (QR codes carry what was removed)
   if(!h||!h.startsWith('ar-')) return null;
   const seg=h.slice(3).split('~'), id=seg[0], d=BY[id]; if(!d) return null;
   seg.slice(1).forEach(x=>{
     if(x.startsWith('no-')){ const r=S.rm[id]||(S.rm[id]=new Set()); x.slice(3).split('.').forEach(k=>{ if(d.ings.includes(k)&&!isLocked(d,k)) r.add(k); }); }
+    if(x.startsWith('p-')&&protBase(d)&&PROTEINS[x.slice(2)]){ if(x.slice(2)===protDefault(d)) delete S.prot[id]; else S.prot[id]=x.slice(2); }
     if(x.startsWith('pl-')&&PLATES.some(p=>p.id===x.slice(3))){ S.plate=x.slice(3); store.set('plate',S.plate); }
-    if(x.startsWith('tbl-')){ const items=x.slice(4).split(',').map(e=>{ const [tid,r]=e.split(':'), td=BY[tid]; if(!td||!AR_ASSETS[td.model.src]) return null;
-        return {id:tid,rm:(r?r.split('.'):[]).filter(k=>td.ings.includes(k)&&!isLocked(td,k))}; }).filter(Boolean).slice(0,TABLE_MAX);
+    if(x.startsWith('tbl-')){ const items=x.slice(4).split(',').map(e=>{ const [tid,r,pp]=e.split(':'), td=BY[tid]; if(!td||!AR_ASSETS[td.model.src]) return null;
+        return {id:tid,rm:(r?r.split('.'):[]).filter(k=>td.ings.includes(k)&&!isLocked(td,k)),p:protBase(td)&&PROTEINS[pp]&&pp!==protDefault(td)?pp:''}; }).filter(Boolean).slice(0,TABLE_MAX);
       if(items.length){ S.table={on:true,items}; saveTable(); } }
   });
   return id;
@@ -1994,10 +2167,11 @@ function cutIngredients(t,rm){
     let e=b+close.length; while(t[e]==='\n') e++; t=t.slice(0,a)+t.slice(e); });
   return t;
 }
-async function usdzCustom(buf,rm,pl,d){      // iPhone: removed ingredients cut out, dish lifted onto the chosen plate
+async function usdzCustom(buf,rm,pl,d,pr){      // iPhone: removed ingredients cut out, protein swapped, dish lifted onto the chosen plate
   const files=unzipStored(buf), f=files.find(x=>/\.usda$/.test(x.name));
   if(!f) throw new Error('AR file has no scene');
   let t=cutIngredients(new TextDecoder().decode(f.data),rm);
+  if(pr){ const r=await usdaProt(t,d,pr); t=r.t; files.push(...r.files); }
   if(pl){
     const [snip,tex,glow]=await Promise.all([plateFile('plate_'+pl.id+'.usda',true),plateFile('plate_'+pl.id+'.jpg'),plateFile('plate_'+pl.id+'_glow.jpg')]);
     const lift=(pl.hF+.0004).toFixed(4);
@@ -2026,10 +2200,10 @@ function renderPlates(){
 // ---- Whole table: several dishes in AR together
 const TABLE_MAX=6;
 S.table=(()=>{ const t=store.get('table',null); const items=(t&&Array.isArray(t.items)?t.items:[]).filter(i=>i&&BY[i.id]&&AR_ASSETS[BY[i.id].model.src]).slice(0,TABLE_MAX)
-  .map(i=>({id:i.id,rm:(i.rm||[]).filter(k=>BY[i.id].ings.includes(k)&&!isLocked(BY[i.id],k))})); return {on:!!(t&&t.on&&items.length),items}; })();
+  .map(i=>({id:i.id,rm:(i.rm||[]).filter(k=>BY[i.id].ings.includes(k)&&!isLocked(BY[i.id],k)),p:protBase(BY[i.id])&&PROTEINS[i.p]&&i.p!==protDefault(BY[i.id])?i.p:''})); return {on:!!(t&&t.on&&items.length),items}; })();
 function tableOn(){ return !!(S.table.on&&S.table.items.length); }
 function saveTable(){ store.set('table',{on:S.table.on,items:S.table.items}); }
-function tableKey(){ return 'T|'+S.plate+'|'+S.table.items.map(i=>i.id+':'+i.rm.join('.')).join(','); }
+function tableKey(){ return 'T|'+S.plate+'|'+S.table.items.map(i=>i.id+':'+i.rm.join('.')+(i.p?':'+i.p:'')).join(','); }
 function arKeyNow(){ return tableOn()?tableKey():arKey(AR.id); }
 function plateForItem(d){ return plateFor(d); }
 // how much table each dish takes (its plate when it has one) and where it goes: rows from front to back, centred
@@ -2048,9 +2222,10 @@ function tableLayout(items){
   return {pos,W,D,H:Math.max(...fp.map(f=>f.h)),rows:rows.length};
 }
 // iPhone: one AR file holding every dish (each with its own removals and plate), side by side
-async function dishUsda(d,rm,pl){
+async function dishUsda(d,rm,pl,pr){
   const base=await arAsset(d.model.src+'_lite','usdz').catch(()=>arAsset(d.model.src,'usdz')), files=unzipStored(await base.blob.arrayBuffer()), f=files.find(x=>/\.usda$/.test(x.name));
   let t=cutIngredients(new TextDecoder().decode(f.data),rm); const extra=[];
+  if(pr){ const r=await usdaProt(t,d,pr); t=r.t; r.files.forEach(x=>extra.push([x.name,x.data])); }
   if(pl){
     const [snip,tex,glow]=await Promise.all([plateFile('plate_'+pl.id+'.usda',true),plateFile('plate_'+pl.id+'.jpg'),plateFile('plate_'+pl.id+'_glow.jpg')]);
     const lift=(pl.hF+.0004).toFixed(4);
@@ -2064,7 +2239,7 @@ async function tableUSDZ(items){
   const L=tableLayout(items), out=new Map(); let body='';
   for(let i=0;i<items.length;i++){
     if(AR.open&&tableOn()) arTableProgress(i,items.length);
-    const it=items[i], d=BY[it.id], src=d.model.src, {t,files,extra}=await dishUsda(d,it.rm,plateForItem(d));
+    const it=items[i], d=BY[it.id], src=d.model.src, {t,files,extra}=await dishUsda(d,it.rm,plateForItem(d),it.p);
     const a=t.indexOf('def Xform "Dish"'), open=t.indexOf('{',a), close=t.lastIndexOf('}');
     let inner=t.slice(open+1,close).replace(/^\s*token preliminary:[^\n]*\n/gm,'').split('</Dish/').join('</Table/D'+i+'/');
     files.forEach(x=>{ const nm=src+'_'+x.name; inner=inner.split('@'+x.name+'@').join('@'+nm+'@'); if(!out.has(nm)) out.set(nm,x.data); });
@@ -2087,16 +2262,16 @@ async function tableAsset(){
 // camera view + Android WebXR: the same layout, built from each dish's light AR model
 async function llTable(items){
   const T=V.lib.THREE, L=tableLayout(items), group=new T.Group();
-  for(let i=0;i<items.length;i++){ llMsg(`Setting the table… ${i+1} of ${items.length}`); const M=await llModel(BY[items[i].id],{rm:items[i].rm,lite:true}); M.holder.position.set(L.pos[i].x,0,L.pos[i].z); group.add(M.holder); }
+  for(let i=0;i<items.length;i++){ llMsg(`Setting the table… ${i+1} of ${items.length}`); const M=await llModel(BY[items[i].id],{rm:items[i].rm,p:items[i].p||'',lite:true}); M.holder.position.set(L.pos[i].x,0,L.pos[i].z); group.add(M.holder); }
   return {holder:group,size:new T.Vector3(L.W,L.H,L.D),dist:Math.min(1.5,Math.max(.55,L.W*1.65,L.D*2.2))};   // far enough to see the whole table
 }
 function llBuild(d){ return tableOn()?llTable(S.table.items):llModel(d); }
 // ---- table UI
 function rmFromLabels(d,labels){ return (labels||[]).length?d.ings.filter(k=>labels.includes(ING[k].label)&&!isLocked(d,k)):[]; }
-function tableAdd(id,rm){
+function tableAdd(id,rm,p){
   if(S.table.items.length>=TABLE_MAX){ toast(`Up to ${TABLE_MAX} dishes at once`); return false; }
   const d=BY[id]; if(!d||!AR_ASSETS[d.model.src]){ toast('That dish has no AR model yet'); return false; }
-  S.table.items.push({id,rm:rm||remList(d)}); saveTable(); return true;
+  S.table.items.push({id,rm:rm||remList(d),p:p!==undefined?p:(protSwapped(d)?protNow(d):'')}); saveTable(); return true;
 }
 function tableChanged(){ saveTable(); renderTable(); renderArRail(); if(AR.open){ updateARUI(); prepareAR(AR.id).catch(()=>{}); } }
 function tableSVG(L){
@@ -2114,7 +2289,7 @@ function renderTable(){
   if(!on) return;
   if(!items.length){ $('#tbList').innerHTML='<p class="tbEmpty">Tap dishes below to put them on the table</p>'; return; }
   const L=tableLayout(items);
-  $('#tbList').innerHTML=items.map((it,i)=>{ const d=BY[it.id]; return `<span class="tbItem"><span class="tbNo">${i+1}</span><span class="th" data-th="${d.id}">${thumbHTML(d)}</span><span class="tbName">${esc(d.name)}${it.rm.length?`<small>no ${esc(it.rm.map(k=>ING[k].label.toLowerCase()).join(', '))}</small>`:''}</span><button data-tbrm="${i}" aria-label="Take ${esc(d.name)} off the table">✕</button></span>`; }).join('')
+  $('#tbList').innerHTML=items.map((it,i)=>{ const d=BY[it.id]; return `<span class="tbItem"><span class="tbNo">${i+1}</span><span class="th" data-th="${d.id}">${thumbHTML(d)}</span><span class="tbName">${esc(d.name)}${it.p||it.rm.length?`<small>${[it.p?PROTEINS[it.p].label.toLowerCase():'',it.rm.length?'no '+it.rm.map(k=>ING[k].label.toLowerCase()).join(', '):''].filter(Boolean).join(' · ')}</small>`:''}</span><button data-tbrm="${i}" aria-label="Take ${esc(d.name)} off the table">✕</button></span>`; }).join('')
     +`<span class="tbSum">${tableSVG(L)}<span><b>${items.length} dish${items.length>1?'es':''}</b><small>about ${Math.round(L.W*100)} × ${Math.round(L.D*100)} cm of table</small></span><button data-tbclear>Clear</button></span>`;
 }
 function quickLookOK(){ const a=document.createElement('a'); return !!(a.relList&&a.relList.supports&&a.relList.supports('ar')); }
@@ -2125,7 +2300,7 @@ function openQuickLook(url){
   // on blob URLs some iOS versions open the camera but never render the model (WebKit 236069 / 259141).
   const d=BY[AR.id];
   // Apple's AR viewer only allows a banner along the bottom: dish name, gesture tips and an Order button.
-  const banner=d?'&checkoutTitle='+encodeURIComponent(d.name)+'&checkoutSubtitle='+encodeURIComponent('Drag to move · Pinch to resize · Twist to rotate')+'&callToAction='+encodeURIComponent('Order · '+money(d.price)):'';
+  const banner=d?'&checkoutTitle='+encodeURIComponent(d.name)+'&checkoutSubtitle='+encodeURIComponent('Drag to move · Pinch to resize · Twist to rotate')+'&callToAction='+encodeURIComponent('Order · '+money(d.price+protCost(d))):'';
   a.href=blob?url:url+'#allowsContentScaling='+(AR.scale==='fixed'?'0':'1')+banner;
   if(blob) a.setAttribute('download',(AR.id||'dish')+'.usdz');   // lets Safari recognise the blob as a USDZ
   const img=document.createElement('img'); img.alt=''; img.width=1; img.height=1; a.appendChild(img);
@@ -2270,7 +2445,7 @@ $('#tbList').addEventListener('click',e=>{
   const r=e.target.closest('[data-tbrm]'); if(r){ S.table.items.splice(+r.dataset.tbrm,1); tableChanged(); return; }
   if(e.target.closest('[data-tbclear]')){ S.table.items=[]; tableChanged(); } });
 $('#tbCart').addEventListener('click',()=>{ const before=S.table.items.length; let skipped=0;
-  S.cart.forEach(c=>{ const d=BY[c.id]; if(!d||!AR_ASSETS[d.model.src]) return; for(let q=0;q<c.qty;q++){ if(S.table.items.length>=TABLE_MAX){ skipped++; continue; } S.table.items.push({id:c.id,rm:rmFromLabels(d,c.rem)}); } });
+  S.cart.forEach(c=>{ const d=BY[c.id]; if(!d||!AR_ASSETS[d.model.src]) return; for(let q=0;q<c.qty;q++){ if(S.table.items.length>=TABLE_MAX){ skipped++; continue; } S.table.items.push({id:c.id,rm:rmFromLabels(d,c.rem),p:c.prot||''}); } });
   tableChanged(); const n=S.table.items.length-before;
   toast(skipped?`Added ${n}. AR shows up to ${TABLE_MAX} dishes at once`:`Added ${n} dish${n===1?'':'es'} from your order`); });
 
@@ -2327,7 +2502,7 @@ async function showQR(){
     $('#arNoTxt').innerHTML='<b>The camera opens on your phone.</b> Put this page online, then open it in Safari on iPhone or Chrome on Android to place the dish on your table.';return;
   }
   $('#arNoTxt').innerHTML=tableOn()?`<b>Scan with your phone.</b> Your camera opens and all ${S.table.items.length} dishes land on your table side by side, at real size. Works in Safari on iPhone and Chrome on Android.`:'<b>Scan with your phone.</b> Your camera opens and the dish lands on your table at real size. Works in Safari on iPhone and Chrome on Android.';
-  try{await loadQR(); new QRCode(box,{text:location.href.split('#')[0]+'#ar-'+AR.id+(tableOn()?'~tbl-'+S.table.items.map(i=>i.id+(i.rm.length?':'+i.rm.join('.'):'')).join(','):arNoHash(BY[AR.id]))+'~pl-'+S.plate,width:240,height:240,colorDark:'#1a0f08',colorLight:'#ffffff'})}catch(e){}
+  try{await loadQR(); new QRCode(box,{text:location.href.split('#')[0]+'#ar-'+AR.id+(tableOn()?'~tbl-'+S.table.items.map(i=>i.id+(i.rm.length||i.p?':'+i.rm.join('.'):'')+(i.p?':'+i.p:'')).join(','):arNoHash(BY[AR.id]))+'~pl-'+S.plate,width:240,height:240,colorDark:'#1a0f08',colorLight:'#ffffff'})}catch(e){}
 }
 function camOK(){ return !!(navigator.mediaDevices&&navigator.mediaDevices.getUserMedia); }
 function trackAR(){ const d=BY[AR.id]; if(!d) return;
@@ -2415,6 +2590,10 @@ async function llModel(d,opt){
   const rmSet=new Set(opt.rm||remList(d)), pk=V.lib.partKey||(()=>null);
   model.traverse(o=>{ if(!o.isMesh) return; const n=o.name||'', k=n.startsWith('ing_')?n.slice(4):pk(n);
     if(/__fill/.test(n)||(k&&rmSet.has(k))) o.visible=false; });   // inner fill pieces only show when a dish is pulled apart
+  if(V.lib.protApply){ const sp=S.prot[d.id]; if(opt.p!==undefined) opt.p?S.prot[d.id]=opt.p:delete S.prot[d.id];
+    model.traverse(o=>{ if(o.isMesh&&o.material) o.material=Array.isArray(o.material)?o.material.map(m=>m.clone()):o.material.clone(); });   // its own materials: the menu's dish keeps its colour
+    V.lib.protApply(model,d,o=>{ const n=o.name||''; return n.startsWith('ing_')?n.slice(4):pk(n)||pk(n.replace(/__fill.*$/,'').replace(/_\d+$/,'')); });
+    if(sp) S.prot[d.id]=sp; else delete S.prot[d.id]; }
   model.traverse(o=>{ if(o.isMesh){ const m=o.material; if(m){ if('roughness' in m) m.roughness=Math.max(m.roughness,.55); if(m.emissive){m.emissive.set(0x000000)} } } });
   if(full){ const b0=new T.Box3().setFromObject(model), s0=b0.getSize(new T.Vector3()); const k=real.w/Math.max(s0.x,1e-6); model.scale.setScalar(k); model.updateMatrixWorld(true); }
   const box=new T.Box3().setFromObject(model), sz=box.getSize(new T.Vector3()), c=box.getCenter(new T.Vector3());
@@ -3490,8 +3669,75 @@ DISHES.forEach(d=>{ if(d.photo){ const src=photoSrc(d); if(src) S.thumbs[d.id]=s
       p.userData.order=Math.max(0,d.ings.indexOf(k)); p.userData.fill=!!(p.userData.fill||p.children.some(q=>q.userData&&q.userData.fill)); });
     return c;
   }
+  /* ---------- protein swap: recolour the protein's own materials in the shader (no new model needed).
+     The original texture's light and shade is kept; colour and fat lines come from the chosen protein,
+     drawn in the piece's own 3D space so the lines run through every cube and slice. */
+  const PROT_KIND={salmon:0,tuna:1,yellowtail:2,tofu:3};
+  function protMat(m){
+    if(m.userData.protU) return m.userData.protU;
+    const U=m.userData.protU={uPOn:{value:0},uPC:{value:new THREE.Color()},uPC2:{value:new THREE.Color()},uPLn:{value:0},uPS:{value:1},uPKind:{value:0},uPRef:{value:.4},uPRough:{value:.5}};
+    const prev=m.onBeforeCompile;
+    m.onBeforeCompile=(sh,r)=>{ if(prev) prev(sh,r); Object.assign(sh.uniforms,U);
+      sh.vertexShader='varying vec3 vPObj;\n'+sh.vertexShader.replace('#include <begin_vertex>','#include <begin_vertex>\n  vPObj=position;');
+      sh.fragmentShader=`varying vec3 vPObj; uniform float uPOn,uPLn,uPS,uPKind,uPRef,uPRough; uniform vec3 uPC,uPC2;
+float pH(vec3 p){ return fract(sin(dot(p,vec3(127.1,311.7,74.7)))*43758.5453); }
+float pN(vec3 p){ vec3 i=floor(p), f=fract(p); f=f*f*(3.-2.*f);
+  return mix(mix(mix(pH(i),pH(i+vec3(1,0,0)),f.x),mix(pH(i+vec3(0,1,0)),pH(i+vec3(1,1,0)),f.x),f.y),
+             mix(mix(pH(i+vec3(0,0,1)),pH(i+vec3(1,0,1)),f.x),mix(pH(i+vec3(0,1,1)),pH(i+vec3(1,1,1)),f.x),f.y),f.z); }
+`+sh.fragmentShader
+        .replace('#include <map_fragment>',`#include <map_fragment>
+  if(uPOn>.5){
+    float lum=dot(diffuseColor.rgb,vec3(.2126,.7152,.0722));
+    float shade=mix(1.,clamp(lum/uPRef,.6,1.3),.55);
+    vec3 q=vPObj*uPS;
+    float n=pN(q*9.)*.6+pN(q*23.)*.4;
+    vec3 col=uPC*(.9+.2*n);
+    if(uPKind<.5){                                   // salmon: wavy white fat lines in bands
+      float w=sin((q.x*.9+q.y*.35+q.z*.55)*95.+n*3.2);
+      col=mix(col,uPC2,smoothstep(.72,.93,w)*uPLn);
+      col=mix(col,uPC*1.08,smoothstep(.2,-.6,w)*.25);
+    } else if(uPKind<1.5){                           // tuna: deep red, faint darker grain
+      float w=sin((q.x*.5+q.y*.8+q.z*.3)*70.+n*4.);
+      col=mix(col,uPC2,smoothstep(.55,1.,w)*uPLn);
+    } else if(uPKind<2.5){                           // yellowtail: pale with a rosy streak
+      float w=sin((q.x*.7+q.z*.7+q.y*.2)*48.+n*2.5);
+      col=mix(col,uPC2,smoothstep(.8,.98,w)*uPLn);
+      col=mix(col,vec3(1.,.97,.93),smoothstep(-.4,-.95,w)*.25);
+    } else {                                         // tofu: even cream with tiny pores
+      float pore=smoothstep(.78,.9,pN(q*140.));
+      col=mix(col,uPC2,pore*uPLn+n*.08);
+      shade=mix(1.,shade,.5);
+    }
+    diffuseColor.rgb=col*shade;
+  }`)
+        .replace('#include <emissivemap_fragment>',`#include <emissivemap_fragment>
+  if(uPOn>.5) totalEmissiveRadiance=diffuseColor.rgb*dot(totalEmissiveRadiance,vec3(.333));`)
+        .replace('#include <roughnessmap_fragment>',`#include <roughnessmap_fragment>
+  if(uPOn>.5) roughnessFactor=uPRough;`);
+    };
+    const ck=m.customProgramCacheKey&&m.customProgramCacheKey.bind(m);
+    m.customProgramCacheKey=()=>(ck?ck():'')+'|prot1';
+    m.needsUpdate=true; return U;
+  }
+  // root: a dish (or AR model) holding the protein's meshes. keyOf(mesh) -> ingredient key.
+  function protApply(root,d,keyOf){
+    const base=protBase(d); if(!root||!base) return;
+    keyOf=keyOf||(o=>o.userData.ing);
+    const p=protNow(d), on=p!==protDefault(d), P=PROTEINS[p];
+    const meshes=[]; root.traverse(o=>{ if(o.isMesh&&keyOf(o)===base) meshes.push(o); });
+    if(!meshes.length) return;
+    root.updateMatrixWorld(true);
+    const sz=new THREE.Box3().setFromObject(root).getSize(new THREE.Vector3()), W=Math.max(sz.x,sz.z,1e-6), ws=new THREE.Vector3();
+    const ref=new THREE.Color(ING[base].c), refL=Math.max(.05,ref.r*.2126+ref.g*.7152+ref.b*.0722);
+    meshes.forEach(o=>{ (Array.isArray(o.material)?o.material:[o.material]).forEach(m=>{
+      if(!m||(!on&&!m.userData.protU)) return;
+      const U=protMat(m); o.getWorldScale(ws);
+      U.uPOn.value=on?1:0; U.uPC.value.set(P.c); U.uPC2.value.set(P.c2); U.uPLn.value=P.ln; U.uPRough.value=P.rough;
+      U.uPKind.value=PROT_KIND[p]; U.uPS.value=ws.x/W; U.uPRef.value=refL; }); });
+  }
+  function setProtein(d){ if(current&&current.userData.dishId===d.id) protApply(current,d); }
   function buildDish(d){
-    if(d.model.type==='glb'){ const sc=glbReady[d.model.src]; if(!sc) return null; const w=wrapModel(glbDish(sc,d)); if(d.model.fit){ const f=d.model.fit; w.scale.multiplyScalar(f); w.userData.s*=f; w.userData.height*=f; } w.userData.build=!!d.build; w.userData.dishId=d.id; w.userData.camUp=d.model.camUp||0; return w; }
+    if(d.model.type==='glb'){ const sc=glbReady[d.model.src]; if(!sc) return null; const w=wrapModel(glbDish(sc,d)); protApply(w,d); if(d.model.fit){ const f=d.model.fit; w.scale.multiplyScalar(f); w.userData.s*=f; w.userData.height*=f; } w.userData.build=!!d.build; w.userData.dishId=d.id; w.userData.camUp=d.model.camUp||0; return w; }
     setSeed(d.id);
     const m=d.model;
     const c=m.type==='box'?buildBox(m):m.type==='roll'?buildRoll(m):m.type==='poke'?buildPoke(m):buildTower(m);
@@ -3914,7 +4160,8 @@ DISHES.forEach(d=>{ if(d.photo){ const src=photoSrc(d); if(src) S.thumbs[d.id]=s
     return geo;
   }
   async function partImages(d){
-    if(partCache[d.id]) return partCache[d.id];
+    const pck=d.id+'|'+(protNow(d)||'');
+    if(partCache[pck]) return partCache[pck];
     let w=buildDish(d);
     if(!w){ await loadDishGLB(d); w=buildDish(d); }
     if(!w) return {};
@@ -3949,9 +4196,9 @@ DISHES.forEach(d=>{ if(d.photo){ const src=photoSrc(d); if(src) S.thumbs[d.id]=s
       ptS.add(spin); ptR.render(ptS,ptC); out[k]=ptR.domElement.toDataURL('image/png'); ptS.remove(spin);
       await new Promise(r=>setTimeout(r,0));
     }
-    return partCache[d.id]=out;
+    return partCache[pck]=out;
   }
-  V={lib:{THREE,GLTFLoader,parseGLB,fixTextures,glbBuf,partKey},setPlate,setAvoid:s=>{avoidSet=s||new Set()},show,highlight,celebrate,loadGLB,exportAR,partImages,removeAnim,restoreAnim,pause:b=>{paused=b;if(!b)clock.getDelta()},setAR:b=>{arMode=b;if(b){paused=false;clock.getDelta()}}};
+  V={lib:{THREE,GLTFLoader,parseGLB,fixTextures,glbBuf,partKey,protApply},setProtein,setPlate,setAvoid:s=>{avoidSet=s||new Set()},show,highlight,celebrate,loadGLB,exportAR,partImages,removeAnim,restoreAnim,pause:b=>{paused=b;if(!b)clock.getDelta()},setAR:b=>{arMode=b;if(b){paused=false;clock.getDelta()}}};
   if(AR.open){ V.setAR(true); syncPlatePreview(); }
   syncAllergyUI();
   loadPartImgs(S.dish);
