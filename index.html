@@ -4128,7 +4128,7 @@ DISHES.forEach(d=>{ if(d.photo){ const src=photoSrc(d); if(src) S.thumbs[d.id]=s
     const mob=innerWidth<900; setCam(mob?'mob':'desk');
     const halfH=camDist*tanH, halfW=halfH*camera.aspect;
     const k=Math.min((mob?.86:.46)*2*halfW/4.4,(mob?.5:.6)*2*halfH/3.6); let sc=k*P.s;
-    const liftL=current?(current.userData.lift||0)*(current.userData.s||1):0, baseH=current?(current.userData.height||1.5):1.5;
+    const tf=turn.scale.x, liftL=current?(current.userData.lift||0)*(current.userData.s||1)*tf:0, baseH=current?(current.userData.height||1.5)*tf+turn.position.y:1.5;
     const room=2*halfH*(mob?.62:.8);
     if((baseH+liftL)*sc>room) sc=room/(baseH+liftL);
     const heroF=mob&&!arMode?Math.max(0,1-scrollY/(innerHeight*.6)):0;   // top of the phone page: dish fits between the title and the photo/price
@@ -4156,10 +4156,10 @@ DISHES.forEach(d=>{ if(d.photo){ const src=photoSrc(d); if(src) S.thumbs[d.id]=s
     if(!drag){dragYaw+=vel;vel*=Math.pow(.04,dt)}
     turn.rotation.y=spin+dragYaw+(arMode?0:scrollY*.0018);
     { const r=plateObj&&plateObj.userData.req, on=!!(r&&!arMode&&current&&current.userData.sizeXZ&&current.userData.dishId===r.dish);
-      if(plateObj) plateObj.visible=on;
-      if(on){ const k=current.userData.sizeXZ*current.userData.s/r.w, f=Math.min(1,2/(.1453*r.ps*k));   // plate fits on the pedestal
+      if(plateObj) plateObj.visible=on; ped.visible=ring.visible=!on;   // on a plate: no black stand under it
+      if(on){ const k=current.userData.sizeXZ*current.userData.s/r.w, f=2.2/(.1453*r.ps*k);   // plate (and the food) fill the space the stand took
         plateObj.scale.set(r.ps*k,k,r.ps*k); plateObj.position.y=-r.hF*k; turn.scale.setScalar(f); turn.position.y=r.hF*k*f; }
-      else if(turn.scale.x!==1||turn.position.y){ turn.scale.setScalar(1); turn.position.y=0; } }
+      else{ if(turn.scale.x!==1||turn.position.y){ turn.scale.setScalar(1); turn.position.y=0; } ped.visible=ring.visible=true; } }
     // explode (scroll-driven at ingredients, or manual button)
     manualE+=(manualT-manualE)*Math.min(1,dt*4.5);
     const ex=Math.max(P.ex,manualE), ee0=ex*ex*(3-2*ex), sm=x=>x*x*(3-2*x);
