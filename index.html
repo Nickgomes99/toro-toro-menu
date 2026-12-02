@@ -597,8 +597,6 @@ body.xrOn .arStage,body.xrOn .arStage model-viewer{opacity:1!important;pointer-e
 .llUI video{position:absolute;inset:0;width:100%;height:100%;object-fit:cover}
 .llUI.xr video{display:none}
 .llUI canvas{position:absolute;inset:0;width:100%!important;height:100%!important}
-.llUI canvas.llHandCv{pointer-events:none}
-#llHandBtn.on{background:var(--grad);color:#1a0d02}
 .llTop{position:absolute;left:12px;right:12px;top:calc(12px + env(safe-area-inset-top));display:flex;gap:10px;align-items:flex-start;z-index:2}
 .llX{width:44px;height:44px;border-radius:50%;font-size:18px;color:#fff;flex:none;cursor:pointer}
 .llApple{flex:none;height:44px;padding:0 14px;border-radius:22px;color:#fff;font-weight:700;font-size:13px;cursor:pointer}
@@ -1047,7 +1045,7 @@ body.bigText .toast{font-size:17px}
         <li><svg width="26" height="26" viewBox="0 0 24 24" fill="none" stroke="currentColor" stroke-width="1.8" stroke-linecap="round" stroke-linejoin="round" aria-hidden="true"><path d="M19.6 13.2A8 8 0 0 1 9 19.6"/><path d="M4.4 10.8A8 8 0 0 1 15 4.4"/><path d="M12.6 3.4L15 4.4l-1.1 2.3"/><path d="M11.4 20.6L9 19.6l1.1-2.3"/></svg><b>Rotate</b>Twist two fingers</li>
         <li><svg width="26" height="26" viewBox="0 0 24 24" fill="none" stroke="currentColor" stroke-width="1.8" stroke-linecap="round" stroke-linejoin="round" aria-hidden="true"><path d="M7 17L3 21M3 21h3.6M3 21v-3.6M17 7l4-4M21 3h-3.6M21 3v3.6"/></svg><b>Zoom</b>Pinch in or out</li>
       </ul>
-      <p style="margin-bottom:16px"><b style="color:#fff">Or use your hand:</b> hold it up in view, pinch the dish to grab it, move it, then open your fingers to drop it.</p>
+      <p style="margin-bottom:16px">The buttons at the bottom rotate, zoom and raise the dish too.</p>
       <button id="llHelpOk">Got it</button>
     </div>
   <div class="llBottom">
@@ -1056,7 +1054,7 @@ body.bigText .toast{font-size:17px}
       <div class="llCtl"><span>Rotate</span><button id="llRotL" aria-label="Rotate left">⟲</button><button id="llRotR" aria-label="Rotate right">⟳</button></div>
       <div class="llCtl"><span>Zoom</span><button id="llZOut" aria-label="Zoom out">−</button><button id="llZIn" aria-label="Zoom in">+</button></div>
       <div class="llCtl"><span>Height</span><button id="llDown" aria-label="Lower">▼</button><button id="llUp" aria-label="Raise">▲</button></div>
-      <div class="llCtl llMore"><button id="llHandBtn" hidden aria-pressed="true">✋ Hand on</button><button id="llRe">Re-place</button><button id="llBoost" hidden>☀ Brighten</button><button id="llTorch" hidden>🔦 Light</button></div>
+      <div class="llCtl llMore"><button id="llRe">Re-place</button><button id="llBoost" hidden>☀ Brighten</button><button id="llTorch" hidden>🔦 Light</button></div>
     </div>
     <div class="llGuide" id="llHint"><span><svg width="26" height="26" viewBox="0 0 24 24" fill="none" stroke="currentColor" stroke-width="1.8" stroke-linecap="round" stroke-linejoin="round" aria-hidden="true"><circle cx="12" cy="12" r="2.4" fill="currentColor" stroke="none"/><path d="M12 2.5v5M12 16.5v5M2.5 12h5M16.5 12h5M9.8 4.7L12 2.5l2.2 2.2M9.8 19.3l2.2 2.2 2.2-2.2M4.7 9.8L2.5 12l2.2 2.2M19.3 9.8l2.2 2.2-2.2 2.2"/></svg>Drag</span><span><svg width="26" height="26" viewBox="0 0 24 24" fill="none" stroke="currentColor" stroke-width="1.8" stroke-linecap="round" stroke-linejoin="round" aria-hidden="true"><circle cx="8" cy="14.5" r="2" fill="currentColor" stroke="none"/><circle cx="16" cy="9.5" r="2" fill="currentColor" stroke="none"/><path d="M19.6 13.2A8 8 0 0 1 9 19.6"/><path d="M4.4 10.8A8 8 0 0 1 15 4.4"/><path d="M12.6 3.4L15 4.4l-1.1 2.3"/><path d="M11.4 20.6L9 19.6l1.1-2.3"/></svg>Twist</span><span><svg width="26" height="26" viewBox="0 0 24 24" fill="none" stroke="currentColor" stroke-width="1.8" stroke-linecap="round" stroke-linejoin="round" aria-hidden="true"><circle cx="9.5" cy="14.5" r="2" fill="currentColor" stroke="none"/><circle cx="14.5" cy="9.5" r="2" fill="currentColor" stroke="none"/><path d="M7 17L3 21M3 21h3.6M3 21v-3.6M17 7l4-4M21 3h-3.6M21 3v3.6"/></svg>Pinch</span></div>
   </div>
@@ -2820,99 +2818,6 @@ async function llStartXR(d,main){
 }
 
 /* ---- iPhone / no WebXR: camera view steadied by the motion sensors (any light) ---- */
-/* ---------- hand control in the camera view ----------
-   MediaPipe finds 21 points on your hand in each camera frame (on the phone, nothing is uploaded).
-   Pinch thumb + index finger over the dish to grab it, move your hand and it follows, open your fingers and it drops. */
-const MP_BASE='https://cdn.jsdelivr.net/npm/@mediapipe/tasks-vision@0.10.14';
-const MP_MODEL='https://storage.googleapis.com/mediapipe-models/hand_landmarker/hand_landmarker/float16/1/hand_landmarker.task';
-let mpLand=null;
-function mpHands(){
-  if(window.__fakeHands) return Promise.resolve(window.__fakeHands);          // test hook
-  return mpLand||(mpLand=(async()=>{
-    const mp=await import(MP_BASE+'/vision_bundle.mjs');
-    const fs=await mp.FilesetResolver.forVisionTasks(MP_BASE+'/wasm');
-    const opts=dl=>({baseOptions:{modelAssetPath:MP_MODEL,delegate:dl},runningMode:'VIDEO',numHands:1,
-      minHandDetectionConfidence:.55,minHandPresenceConfidence:.5,minTrackingConfidence:.5});
-    try{ return await mp.HandLandmarker.createFromOptions(fs,opts('GPU')); }
-    catch(e){ return await mp.HandLandmarker.createFromOptions(fs,opts('CPU')); }
-  })().catch(e=>{ mpLand=null; throw e; }));
-}
-function llHand(T,ui,vid,cam,holder,glCanvas){
-  const cv=document.createElement('canvas'); cv.className='llHandCv'; cv.setAttribute('aria-hidden','true');
-  glCanvas.after(cv); const g=cv.getContext('2d');
-  const btn=$('#llHandBtn'); let on=store.get('llHand',true), det=null, failed=false, stopped=false, raf=0;
-  let pinch=false, pinchOK=false, grab=null, hover=false, pt=null, lastSeen=0, lastVT=-1, lastTs=0, told=false, fall=null, lastF=0;
-  const cen=new T.Vector3(), tmp=new T.Vector3(), fwd=new T.Vector3(), rgt=new T.Vector3(), dir=new T.Vector3(), nd=new T.Vector2();
-  let local=null;                                         // dish's bounding sphere in its own space (measured once)
-  const sync=()=>{ btn.hidden=false; btn.classList.toggle('on',on); btn.setAttribute('aria-pressed',on); btn.textContent=on?'✋ Hand on':'✋ Hand off'; cv.style.display=on?'':'none'; };
-  btn.onclick=()=>{ on=!on; store.set('llHand',on); if(!on) drop(); sync(); if(on) boot(); };
-  function boot(){ if(det||failed||!on) return; llMsg('Loading hand tracking…');
-    mpHands().then(d=>{ det=d; if(!stopped) llMsg('✋ Hold your hand up in view, then <b>pinch the dish</b> to grab it'); })
-      .catch(e=>{ failed=true; console.warn('hands',e); llMsg('Hand tracking couldn’t load. Drag the dish with one finger instead'); }); }
-  sync(); boot();
-  // camera frame (normalised) -> screen px, matching the video's object-fit:cover crop
-  function scr(p){ const vw=vid.videoWidth, vh=vid.videoHeight, W=vid.clientWidth, H=vid.clientHeight, k=Math.max(W/vw,H/vh);
-    return {x:p.x*vw*k-(vw*k-W)/2, y:p.y*vh*k-(vh*k-H)/2}; }
-  function dish(){                                       // dish centre + radius on screen
-    if(!local){ const b=new T.Box3().setFromObject(holder), sp=b.getBoundingSphere(new T.Sphere()); if(!isFinite(sp.radius)||sp.radius<=0) return null;
-      local={off:sp.center.clone().sub(holder.position).divideScalar(holder.scale.x||1), r:sp.radius/(holder.scale.x||1)}; }
-    const s=holder.scale.x||1; cen.copy(local.off).multiplyScalar(s).add(holder.position);
-    cam.updateMatrixWorld(); rgt.setFromMatrixColumn(cam.matrixWorld,0);
-    const W=glCanvas.clientWidth, H=glCanvas.clientHeight;
-    tmp.copy(cen).project(cam); if(tmp.z>1) return null; const c={x:(tmp.x+1)/2*W, y:(1-tmp.y)/2*H};
-    tmp.copy(cen).addScaledVector(rgt,local.r*s*.62).project(cam); const ex=(tmp.x+1)/2*W;   // the dish itself, not its whole bounding sphere
-    return {x:c.x,y:c.y,r:Math.max(90,Math.abs(ex-c.x)*1.35)}; }
-  function toWorld(x,y,depth){                            // screen px at a set distance in front of the camera -> world point
-    const W=glCanvas.clientWidth, H=glCanvas.clientHeight; nd.set(x/W*2-1,-(y/H*2-1));
-    dir.set(nd.x,nd.y,.5).unproject(cam).sub(cam.position).normalize(); cam.getWorldDirection(fwd);
-    return tmp.copy(cam.position).addScaledVector(dir,depth/Math.max(.2,dir.dot(fwd))); }
-  function startGrab(d){
-    cam.getWorldDirection(fwd); const depth=tmp.copy(holder.position).sub(cam.position).dot(fwd); if(depth<.08) return;
-    grab={depth, dx:d.x-pt.x, dy:d.y-pt.y, floor:holder.position.y, s:holder.scale.x}; fall=null;
-    llMsg('Got it. Move your hand, then <b>open your fingers</b> to drop it'); }
-  function drop(){ if(!grab) return; holder.scale.setScalar(grab.s); fall={v:0, floor:grab.floor}; grab=null;
-    if(on&&det) llMsg('Dropped. <b>Pinch it</b> again to pick it up'); }
-  function frame(){
-    if(stopped) return; raf=requestAnimationFrame(frame);
-    const dpr=Math.min(2,devicePixelRatio||1), W=ui.clientWidth, H=ui.clientHeight;
-    if(cv.width!==Math.round(W*dpr)||cv.height!==Math.round(H*dpr)){ cv.width=Math.round(W*dpr); cv.height=Math.round(H*dpr); }
-    g.setTransform(dpr,0,0,dpr,0,0); g.clearRect(0,0,W,H);
-    // falling back to the table after a drop (real time, so it falls the same on any phone)
-    const tnow=performance.now(), dt=Math.min(.1,lastF?(tnow-lastF)/1000:1/60); lastF=tnow;
-    if(fall&&!grab){ fall.v+=9.8*dt; holder.position.y-=fall.v*dt;
-      if(holder.position.y<=fall.floor){ holder.position.y=fall.floor; if(fall.v>.5){ fall.v*=-.3; } else fall=null; } }
-    if(!on||!det||!holder.visible||!vid.videoWidth) return;
-    const now=performance.now();
-    if(vid.currentTime!==lastVT){ lastVT=vid.currentTime; let res=null;
-      try{ res=det.detectForVideo(vid,Math.max(now,lastTs+1)); lastTs=Math.max(now,lastTs+1); }catch(e){}
-      const L=res&&res.landmarks&&res.landmarks[0];
-      if(L){ lastSeen=now;
-        const vw=vid.videoWidth, vh=vid.videoHeight, D=(a,b)=>Math.hypot((L[a].x-L[b].x)*vw,(L[a].y-L[b].y)*vh);
-        const ratio=D(4,8)/Math.max(1,D(0,9));                     // thumb-index gap vs hand size: works near or far
-        const was=pinch; if(!pinch&&ratio<.3) pinch=true; else if(pinch&&ratio>.48) pinch=false;
-        if(pinch&&!was) pinchOK=null;                                // decided below: a grab only starts if the pinch begins on the dish
-        const a=scr(L[4]), b=scr(L[8]), m={x:(a.x+b.x)/2,y:(a.y+b.y)/2};
-        pt=pt?{x:pt.x+(m.x-pt.x)*.55,y:pt.y+(m.y-pt.y)*.55}:m; pt.a=a; pt.b=b;
-        if(!told){ told=true; llMsg('✋ Hand found. <b>Pinch the dish</b> to grab it'); }
-      } }
-    if(now-lastSeen>350){ pt=null; if(grab) drop(); pinch=false; }
-    const d=dish(); hover=!!(pt&&d&&Math.hypot(pt.x-d.x,pt.y-d.y)<d.r);
-    if(pinch&&pinchOK===null) pinchOK=hover;
-    if(pt&&pinch&&pinchOK&&!grab&&hover) startGrab(d);
-    if(grab&&!pinch) drop();
-    if(grab&&pt){ const w=toWorld(pt.x+grab.dx,pt.y+grab.dy,grab.depth); holder.position.lerp(w,.5); holder.scale.setScalar(grab.s*1.04); }
-    // draw: fingertips, pinch line, ring on the dish
-    if(d&&(hover||grab)){ g.beginPath(); g.arc(d.x,d.y,d.r*(grab?1.02:1.1),0,Math.PI*2); g.lineWidth=grab?4:2.5;
-      g.strokeStyle=grab?'rgba(255,179,64,.95)':'rgba(255,179,64,.75)'; if(!grab) g.setLineDash([8,7]); g.stroke(); g.setLineDash([]);
-      if(grab){ g.fillStyle='rgba(255,154,42,.10)'; g.fill(); } }
-    if(pt){ if(pinch){ g.beginPath(); g.moveTo(pt.a.x,pt.a.y); g.lineTo(pt.b.x,pt.b.y); g.lineWidth=3; g.strokeStyle='#ffb340'; g.stroke(); }
-      [pt.a,pt.b].forEach(q=>{ g.beginPath(); g.arc(q.x,q.y,pinch?9:8,0,Math.PI*2); g.fillStyle=pinch?'#ffb340':'rgba(255,255,255,.95)'; g.fill();
-        g.lineWidth=3; g.strokeStyle='rgba(20,12,8,.55)'; g.stroke(); }); }
-  }
-  raf=requestAnimationFrame(frame);
-  window.__llHandState=()=>({on,ready:!!det,pinch,hover,grab:!!grab,falling:!!fall,pt:pt&&{x:Math.round(pt.x),y:Math.round(pt.y)},dish:(()=>{ const d=dish(); return d&&{x:Math.round(d.x),y:Math.round(d.y),r:Math.round(d.r)}; })(),pos:holder.position.toArray().map(v=>+v.toFixed(3))});
-  return ()=>{ stopped=true; cancelAnimationFrame(raf); btn.hidden=true; cv.remove(); };
-}
 async function llStartCam(d){
   const ui=$('#llUI'), vid=$('#llVid');
   llShowUI('cam'); LL.on=true; LL.mode='cam';
@@ -2969,7 +2874,6 @@ async function llStartCam(d){
   $('#llUp').onclick=()=>{ holder.position.y+=.02; H.h-=.02; }; $('#llDown').onclick=()=>{ holder.position.y-=.02; H.h+=.02; };
   llEasy(holder,()=>true);
   const offG=llGestures(T,ui,()=>cam,holder,()=>true);
-  const offH=llHand(T,ui,vid,cam,holder,r.domElement);
   const onResize=()=>{ cam.aspect=innerWidth/innerHeight; cam.updateProjectionMatrix(); r.setSize(innerWidth,innerHeight); };
   addEventListener('resize',onResize);
   let raf=0, placed=false; const t0=performance.now();
@@ -2977,7 +2881,7 @@ async function llStartCam(d){
     applyOri(false);
     if(!placed&&(ori||!orientOK||performance.now()-t0>500)){ placed=true; placeHere(); }
     r.render(scene,cam); })();
-  LL.end=()=>{ cancelAnimationFrame(raf); offG(); offH(); removeEventListener('deviceorientation',onOri); removeEventListener('resize',onResize);
+  LL.end=()=>{ cancelAnimationFrame(raf); offG(); removeEventListener('deviceorientation',onOri); removeEventListener('resize',onResize);
     stream.getTracks().forEach(t=>t.stop()); r.dispose(); LL.on=false; LL.end=null; llHideUI(); document.body.classList.remove('lock'); if(AR.open) document.body.classList.add('lock'); };
 }
 async function llLaunch(){
