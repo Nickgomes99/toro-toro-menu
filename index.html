@@ -3906,11 +3906,12 @@ DISHES.forEach(d=>{ if(d.photo){ const src=photoSrc(d); if(src) S.thumbs[d.id]=s
     return bt-t>80?{top:t,bot:bt}:null;
   }
   // the dish's box (stand radius 2.2, from the stand's base to the top of the dish) on screen, in px
-  const PB=[...Array(8)].map(()=>new THREE.Vector3());
+  const PB=[...Array(8)].map(()=>new THREE.Vector3()); let boxR=2.2;   // grows when a big plate sticks out past the stand's footprint
   function projBox(top,W,H){
     rig.updateMatrixWorld(true); camera.updateMatrixWorld(); let l=1e9,r=-1e9,t=1e9,bt=-1e9;
-    PB.forEach((v,i)=>{ v.set(i&1?2.2:-2.2,i&2?top:-.2,i&4?2.2:-2.2).applyMatrix4(rig.matrixWorld).project(camera);
-      const x=(v.x+1)/2*W, y=(1-v.y)/2*H; l=Math.min(l,x); r=Math.max(r,x); t=Math.min(t,y); bt=Math.max(bt,y); });
+    const pt=v=>{ v.applyMatrix4(rig.matrixWorld).project(camera); const x=(v.x+1)/2*W, y=(1-v.y)/2*H; l=Math.min(l,x); r=Math.max(r,x); t=Math.min(t,y); bt=Math.max(bt,y); };
+    if(boxR>2.2){ for(let i=0;i<24;i++){ const a=i/24*6.2832, c=Math.cos(a)*boxR, s=Math.sin(a)*boxR; pt(PB[0].set(c,-.2,s)); pt(PB[0].set(c,top,s)); } }   // a spinning plate sweeps a circle
+    else PB.forEach((v,i)=>pt(v.set(i&1?2.2:-2.2,i&2?top:-.2,i&4?2.2:-2.2)));
     return {left:l,right:r,top:t,bot:bt};
   }
   function setCam(m){ if(camMode===m) return; camMode=m; const c=CAMS[m]; LOOK.copy(c.look); camera.position.copy(c.pos); camera.lookAt(LOOK); camDist=camera.position.distanceTo(LOOK); camUp=-1; }
@@ -4157,9 +4158,9 @@ DISHES.forEach(d=>{ if(d.photo){ const src=photoSrc(d); if(src) S.thumbs[d.id]=s
     turn.rotation.y=spin+dragYaw+(arMode?0:scrollY*.0018);
     { const r=plateObj&&plateObj.userData.req, on=!!(r&&!arMode&&current&&current.userData.sizeXZ&&current.userData.dishId===r.dish);
       if(plateObj) plateObj.visible=on; ped.visible=ring.visible=!on;   // on a plate: no black stand under it
-      if(on){ const k=current.userData.sizeXZ*current.userData.s/r.w, f=2.2/(.1453*r.ps*k);   // plate (and the food) fill the space the stand took
+      if(on){ const k=current.userData.sizeXZ*current.userData.s/r.w, f=1; boxR=Math.max(2.2,.1453*r.ps*k);   // food stays the stand size; the plate is sized around it and kept on screen
         plateObj.scale.set(r.ps*k,k,r.ps*k); plateObj.position.y=-r.hF*k; turn.scale.setScalar(f); turn.position.y=r.hF*k*f; }
-      else{ if(turn.scale.x!==1||turn.position.y){ turn.scale.setScalar(1); turn.position.y=0; } ped.visible=ring.visible=true; } }
+      else{ if(turn.scale.x!==1||turn.position.y){ turn.scale.setScalar(1); turn.position.y=0; } ped.visible=ring.visible=true; boxR=2.2; } }
     // explode (scroll-driven at ingredients, or manual button)
     manualE+=(manualT-manualE)*Math.min(1,dt*4.5);
     const ex=Math.max(P.ex,manualE), ee0=ex*ex*(3-2*ex), sm=x=>x*x*(3-2*x);
