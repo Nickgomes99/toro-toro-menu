@@ -3878,7 +3878,7 @@ DISHES.forEach(d=>{ if(d.photo){ const src=photoSrc(d); if(src) S.thumbs[d.id]=s
     const s=3.0/Math.max(size.x,size.z,size.y*1.25,1e-3);
     content.position.set(-ctr.x,-box.min.y,-ctr.z);
     const wrap=new THREE.Group(); wrap.add(content); wrap.scale.setScalar(s);
-    wrap.userData={s,parts:content.children,content,disposable,height:size.y*s,sizeXZ:Math.max(size.x,size.z)};
+    wrap.userData={s,parts:content.children,content,disposable,height:size.y*s,sizeXZ:Math.max(size.x,size.z),fx:size.x,fz:size.z};
     return wrap;
   }
 
@@ -4002,6 +4002,7 @@ DISHES.forEach(d=>{ if(d.photo){ const src=photoSrc(d); if(src) S.thumbs[d.id]=s
     if(!req) return;
     parseGLB(req.buf.slice(0),g=>{ fixTextures(g.scene,req.buf.slice(0)).then(()=>{ if(plateReq!==req) return;
       g.scene.traverse(o=>{ if(o.isMesh){ o.receiveShadow=true; const m=o.material; if(m&&'envMapIntensity' in m) m.envMapIntensity=.5; } });
+      const nb=new THREE.Box3().setFromObject(g.scene).getSize(new THREE.Vector3()); req.nx=nb.x||1; req.nz=nb.z||1;   // the plate's own size
       plateObj=g.scene; plateObj.userData.req=req; turn.add(plateObj); }); },e=>console.warn('plate',e));
   }
   function show(d){
@@ -4158,8 +4159,20 @@ DISHES.forEach(d=>{ if(d.photo){ const src=photoSrc(d); if(src) S.thumbs[d.id]=s
     turn.rotation.y=spin+dragYaw+(arMode?0:scrollY*.0018);
     { const r=plateObj&&plateObj.userData.req, on=!!(r&&!arMode&&current&&current.userData.sizeXZ&&current.userData.dishId===r.dish);
       if(plateObj) plateObj.visible=on; ped.visible=ring.visible=!on;   // on a plate: no black stand under it
-      if(on){ const k=current.userData.sizeXZ*current.userData.s/r.w, pw=Math.min(r.ps*k,2.4/.1453), f=1; boxR=Math.max(2.2,.1453*pw);   // food stays the stand size; very big plates are trimmed so the food can stay large
-        plateObj.scale.set(pw,k,pw); plateObj.position.y=-r.hF*k; turn.scale.setScalar(f); turn.position.y=r.hF*k*f; }
+      if(on){   // a custom plate per meal: sized to the food's footprint with a rim of space all round, long side along the food's long side
+        const u=current.userData, k=u.sizeXZ*u.s/r.w;
+        if(!u.fpL&&P.ex<.01){   // measure the real food once (exact shape, not loose boxes), at scale 1 so it holds at any size
+          const ry=turn.rotation.y, cs0=current.scale.x, cr=current.rotation.y; turn.rotation.y=0; current.scale.setScalar(1); current.rotation.y=0; turn.updateMatrixWorld(true);
+          const bx=new THREE.Box3().setFromObject(current,true), z=rig.scale.x*turn.scale.x;
+          u.fpL={x:(bx.max.x-bx.min.x)/z,z:(bx.max.z-bx.min.z)/z,cx:((bx.min.x+bx.max.x)/2-rig.position.x)/z,cz:((bx.min.z+bx.max.z)/2-rig.position.z)/z};
+          turn.rotation.y=ry; current.scale.setScalar(cs0); current.rotation.y=cr; turn.updateMatrixWorld(true); }
+        const cs=current.scale.x, fp=u.fpL&&{x:u.fpL.x*cs,z:u.fpL.z*cs,cx:u.fpL.cx*cs,cz:u.fpL.cz*cs};
+        const fx=fp?fp.x:u.fx*u.s, fz=fp?fp.z:u.fz*u.s, fl=Math.max(fx,fz), fs=Math.min(fx,fz);
+        const B=fs*1.24, A=Math.max(fl*1.2,B*1.35), nl=Math.max(r.nx,r.nz), ns=Math.min(r.nx,r.nz);
+        const plX=r.nx>=r.nz, foodX=fx>=fz;
+        plateObj.rotation.y=plX===foodX?0:Math.PI/2;
+        plateObj.scale.set(plX?A/nl:B/ns,k,plX?B/ns:A/nl);
+        plateObj.position.set(fp?fp.cx:0,-r.hF*k,fp?fp.cz:0); turn.scale.setScalar(1); turn.position.y=r.hF*k; boxR=Math.max(2.2,Math.hypot(A,B)/2); }
       else{ if(turn.scale.x!==1||turn.position.y){ turn.scale.setScalar(1); turn.position.y=0; } ped.visible=ring.visible=true; boxR=2.2; } }
     // explode (scroll-driven at ingredients, or manual button)
     manualE+=(manualT-manualE)*Math.min(1,dt*4.5);
