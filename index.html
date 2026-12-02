@@ -146,14 +146,14 @@ body.drag .dropzone{display:grid}
 @media (max-width:899px){
   /* phones: big name + scroll cue at the top, dish in the middle, photo (left) and name/price (right) along the bottom */
   .hero{justify-content:stretch;padding:26px 18px 124px}   /* photo + price sit clear of the tab bar */
-  .hero .bigname{position:relative;top:auto;left:auto;right:auto;transform:none;font-size:var(--bfs,64px);line-height:.9;padding:0;margin-top:92px;   /* sits under the accessibility button */
+  .hero .bigname{position:relative;top:auto;left:auto;right:auto;transform:none;font-size:var(--bfs,64px);line-height:.9;padding:0;margin-top:clamp(44px,9vh,92px);   /* sits under the accessibility button */
     color:rgba(255,160,60,.07);-webkit-text-stroke:1.5px rgba(255,170,80,.34)}
   .hero .bigname.swap{animation:bignM .9s cubic-bezier(.2,.8,.2,1)}
   @keyframes bignM{from{opacity:0;transform:translateY(-14px) scale(.96)}}
   .heroInfo{flex:1;display:grid;grid-template-columns:auto 1fr;grid-template-rows:auto 1fr auto;column-gap:14px;max-width:none}
   .heroTop,.heroBottom{display:contents}
   .hero .tagrow{display:none}
-  .heroBottom .cue{grid-column:1/-1;grid-row:1;justify-self:center;align-self:start;margin-top:20px;font-size:14.5px;padding:8px 15px 8px 17px;gap:8px}
+  .heroBottom .cue{grid-column:1/-1;grid-row:1;justify-self:center;align-self:start;margin-top:clamp(10px,2.2vh,20px);font-size:14.5px;padding:8px 15px 8px 17px;gap:8px}
   .heroBottom .cue span{font-size:18px}
   .heroBottom .cue{position:relative;isolation:isolate;border:0;animation:none;
     background:linear-gradient(135deg,rgba(255,255,255,.16),rgba(255,255,255,.04) 45%,rgba(255,190,120,.07));
@@ -423,8 +423,8 @@ body.arOn .rmTray,body:has(.orderView.open) .rmTray,body:has(.itemModal.open) .r
 /* ---------- cart drawer ---------- */
 .scrim{position:fixed;inset:0;z-index:20;background:rgba(0,0,0,.5);opacity:0;pointer-events:none;transition:opacity .3s}
 .scrim.open{opacity:1;pointer-events:auto}
-.drawer{position:fixed;z-index:21;left:0;right:0;bottom:0;max-height:88vh;border-radius:30px 30px 0 0;background:linear-gradient(180deg,#2a1b11,#150e09);border:1px solid var(--line2);border-bottom:0;transform:translateY(105%);transition:transform .45s cubic-bezier(.2,.9,.2,1);display:flex;flex-direction:column}
-.drawer.open{transform:none}
+.drawer{position:fixed;z-index:21;left:0;right:0;bottom:0;max-height:88vh;border-radius:30px 30px 0 0;background:linear-gradient(180deg,#2a1b11,#150e09);border:1px solid var(--line2);border-bottom:0;transform:translateY(105%);transition:transform .45s cubic-bezier(.2,.9,.2,1),visibility 0s linear .45s;visibility:hidden;display:flex;flex-direction:column}
+.drawer.open{transform:none;visibility:visible;transition:transform .45s cubic-bezier(.2,.9,.2,1)}   /* closed cart never peeks out under Safari's toolbar */
 .dh{display:flex;align-items:center;justify-content:space-between;padding:20px 22px 12px}
 .dh h2{font-size:24px;font-weight:800}
 .iconbtn{width:44px;height:44px;border-radius:50%;display:grid;place-items:center}
@@ -1682,7 +1682,8 @@ function tagsHTML(d){
   t.push(`<span class="tag">${catOf(d.cat).e} ${catOf(d.cat).label}</span>`);
   return t.join('');
 }
-const shortName=d=>d.name.replace(/^The |^Toro Toro | for Two| Box$/g,'').replace(/^\d+pc /,'').split(' ').slice(0,2).join(' ');
+const SHORT_NAME={'sushi-platter':'Nigiri Box','sushi-burrito':'Sushi Burrito','jalapeno-roll':'Jalapeño Roll','miso-soup':'Miso Soup'};   // big title on the 3D view
+const shortName=d=>SHORT_NAME[d.id]||d.name.replace(/^The |^Toro Toro | for Two| Box$/g,'').replace(/^\d+pc /,'').split(' ').slice(0,2).join(' ');
 let io=null;
 function observeReveals(){
   if(io) io.disconnect();
@@ -3869,6 +3870,21 @@ DISHES.forEach(d=>{ if(d.photo){ const src=photoSrc(d); if(src) S.thumbs[d.id]=s
   const LOOK=new THREE.Vector3(0,.5,0); let camDist=1, camMode=null, offsetOn=false;
   const CAMS={desk:{pos:new THREE.Vector3(0,3.2,11),look:new THREE.Vector3(0,.5,0)},mob:{pos:new THREE.Vector3(0,5.6,9.6),look:new THREE.Vector3(0,.45,0)}};   // dish sits higher on phones
   let camUp=0; const CAMV=new THREE.Vector3(), CAMAX=new THREE.Vector3(1,0,0);
+  // free space for the dish on the phone page: under "Scroll to see what's inside", above Real photo / price
+  function heroBand(){
+    const cue=document.querySelector('#heroInfo [data-cue]'); if(!cue) return null;
+    const lows=[...document.querySelectorAll('#heroInfo .photoChip,#heroInfo .meta')].map(e=>e.getBoundingClientRect()).filter(r=>r.height>0);
+    const t=cue.getBoundingClientRect().bottom+14, bt=(lows.length?Math.min(...lows.map(r=>r.top)):innerHeight-150)-10;
+    return bt-t>80?{top:t,bot:bt}:null;
+  }
+  // the dish's box (stand radius 2.2, from the stand's base to the top of the dish) on screen, in px
+  const PB=[...Array(8)].map(()=>new THREE.Vector3());
+  function projBox(top,W,H){
+    rig.updateMatrixWorld(true); camera.updateMatrixWorld(); let l=1e9,r=-1e9,t=1e9,bt=-1e9;
+    PB.forEach((v,i)=>{ v.set(i&1?2.2:-2.2,i&2?top:-.2,i&4?2.2:-2.2).applyMatrix4(rig.matrixWorld).project(camera);
+      const x=(v.x+1)/2*W, y=(1-v.y)/2*H; l=Math.min(l,x); r=Math.max(r,x); t=Math.min(t,y); bt=Math.max(bt,y); });
+    return {left:l,right:r,top:t,bot:bt};
+  }
   function setCam(m){ if(camMode===m) return; camMode=m; const c=CAMS[m]; LOOK.copy(c.look); camera.position.copy(c.pos); camera.lookAt(LOOK); camDist=camera.position.distanceTo(LOOK); camUp=-1; }
   setCam(innerWidth<900?'mob':'desk');
 
@@ -4085,14 +4101,21 @@ DISHES.forEach(d=>{ if(d.photo){ const src=photoSrc(d); if(src) S.thumbs[d.id]=s
     const liftL=current?(current.userData.lift||0)*(current.userData.s||1):0, baseH=current?(current.userData.height||1.5):1.5;
     const room=2*halfH*(mob?.62:.8);
     if((baseH+liftL)*sc>room) sc=room/(baseH+liftL);
-    const heroF=mob?Math.max(0,1-scrollY/(innerHeight*.6)):0;   // at the top of the phone page: dish a bit bigger and lower
-    sc*=1+.16*heroF;
+    const heroF=mob&&!arMode?Math.max(0,1-scrollY/(innerHeight*.6)):0;   // top of the phone page: dish fits between the title and the photo/price
     const centre=liftL*sc*.5;
     rig.scale.setScalar(sc);
     if(mob){
       rig.position.set(0, LOOK.y-.6*sc-centre, 0);
-      const W=innerWidth,H=innerHeight, heroDrop=H*.1*heroF;   // at the top of the page the dish sits a little lower, under the title
-      camera.setViewOffset(W,H,-P.x*W/2,P.y*H/2-heroDrop,W,H); offsetOn=true;
+      const W=innerWidth,H=innerHeight; let offY=P.y*H/2;
+      camera.setViewOffset(W,H,-P.x*W/2,offY,W,H); offsetOn=true;
+      const band=heroF>0?heroBand():null;
+      if(band){   // measure the dish + stand on screen, then size and centre it in the free space (works on any screen height)
+        const top=baseH+liftL; let b=projBox(top,W,H);
+        const f=Math.min((band.bot-band.top)/Math.max(1,b.bot-b.top),W*.94/Math.max(1,b.right-b.left),1.4);
+        sc*=1+(f-1)*heroF; rig.scale.setScalar(sc); rig.position.set(0, LOOK.y-.6*sc-liftL*sc*.5, 0);
+        b=projBox(top,W,H); offY-=((band.top+band.bot)/2-(b.top+b.bot)/2)*heroF;
+        camera.setViewOffset(W,H,-P.x*W/2,offY,W,H);
+      }
     } else {
       if(offsetOn){camera.clearViewOffset();offsetOn=false}
       rig.position.set(P.x*halfW, LOOK.y+P.y*halfH-.75*sc-centre, 0);
