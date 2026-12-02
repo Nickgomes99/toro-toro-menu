@@ -146,14 +146,14 @@ body.drag .dropzone{display:grid}
 @media (max-width:899px){
   /* phones: big name + scroll cue at the top, dish in the middle, photo (left) and name/price (right) along the bottom */
   .hero{justify-content:stretch;padding:26px 18px 94px}
-  .hero .bigname{position:relative;top:auto;left:auto;right:auto;transform:none;font-size:var(--bfs,64px);line-height:.9;padding:0;margin-top:58px;   /* sits under the accessibility button */
+  .hero .bigname{position:relative;top:auto;left:auto;right:auto;transform:none;font-size:var(--bfs,64px);line-height:.9;padding:0;margin-top:92px;   /* sits under the accessibility button */
     color:rgba(255,160,60,.07);-webkit-text-stroke:1.5px rgba(255,170,80,.34)}
   .hero .bigname.swap{animation:bignM .9s cubic-bezier(.2,.8,.2,1)}
   @keyframes bignM{from{opacity:0;transform:translateY(-14px) scale(.96)}}
   .heroInfo{flex:1;display:grid;grid-template-columns:auto 1fr;grid-template-rows:auto 1fr auto;column-gap:14px;max-width:none}
   .heroTop,.heroBottom{display:contents}
   .hero .tagrow{display:none}
-  .heroBottom .cue{grid-column:1/-1;grid-row:1;justify-self:center;align-self:start;margin-top:16px;font-size:14.5px;padding:8px 15px 8px 17px;gap:8px}
+  .heroBottom .cue{grid-column:1/-1;grid-row:1;justify-self:center;align-self:start;margin-top:20px;font-size:14.5px;padding:8px 15px 8px 17px;gap:8px}
   .heroBottom .cue span{font-size:18px}
   .heroBottom .cue{position:relative;isolation:isolate;border:0;animation:none;
     background:linear-gradient(135deg,rgba(255,255,255,.16),rgba(255,255,255,.04) 45%,rgba(255,190,120,.07));
@@ -3867,7 +3867,7 @@ DISHES.forEach(d=>{ if(d.photo){ const src=photoSrc(d); if(src) S.thumbs[d.id]=s
   scene.environment=pmrem.fromScene(new RoomEnvironment(renderer),.04).texture;
   const camera=new THREE.PerspectiveCamera(35,1,.1,100);
   const LOOK=new THREE.Vector3(0,.5,0); let camDist=1, camMode=null, offsetOn=false;
-  const CAMS={desk:{pos:new THREE.Vector3(0,3.2,11),look:new THREE.Vector3(0,.5,0)},mob:{pos:new THREE.Vector3(0,4.85,9.6),look:new THREE.Vector3(0,-.3,0)}};   // dish sits higher on phones
+  const CAMS={desk:{pos:new THREE.Vector3(0,3.2,11),look:new THREE.Vector3(0,.5,0)},mob:{pos:new THREE.Vector3(0,5.6,9.6),look:new THREE.Vector3(0,.45,0)}};   // dish sits higher on phones
   let camUp=0; const CAMV=new THREE.Vector3(), CAMAX=new THREE.Vector3(1,0,0);
   function setCam(m){ if(camMode===m) return; camMode=m; const c=CAMS[m]; LOOK.copy(c.look); camera.position.copy(c.pos); camera.lookAt(LOOK); camDist=camera.position.distanceTo(LOOK); camUp=-1; }
   setCam(innerWidth<900?'mob':'desk');
@@ -4089,7 +4089,8 @@ DISHES.forEach(d=>{ if(d.photo){ const src=photoSrc(d); if(src) S.thumbs[d.id]=s
     rig.scale.setScalar(sc);
     if(mob){
       rig.position.set(0, LOOK.y-.6*sc-centre, 0);
-      const W=innerWidth,H=innerHeight; camera.setViewOffset(W,H,-P.x*W/2,P.y*H/2,W,H); offsetOn=true;
+      const W=innerWidth,H=innerHeight, heroDrop=H*.075*Math.max(0,1-scrollY/(H*.6));   // at the top of the page the dish sits a little lower, under the title
+      camera.setViewOffset(W,H,-P.x*W/2,P.y*H/2-heroDrop,W,H); offsetOn=true;
     } else {
       if(offsetOn){camera.clearViewOffset();offsetOn=false}
       rig.position.set(P.x*halfW, LOOK.y+P.y*halfH-.75*sc-centre, 0);
