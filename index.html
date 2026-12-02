@@ -714,6 +714,18 @@ body.xrOn .arStage,body.xrOn .arStage model-viewer{opacity:1!important;pointer-e
 </style>
 <style>.arWithout{display:block;font-size:14px;font-weight:500;letter-spacing:0;opacity:.78;margin-top:4px}</style>
 <style>
+.plSlot:empty{display:none}
+.plSlot{position:relative;z-index:6}
+.plPick{position:relative;display:inline-block;margin-top:8px}
+.plBtn{display:inline-flex;align-items:center;gap:8px;padding:5px 11px 5px 5px;border-radius:14px;background:rgba(36,23,14,.82);border:1px solid var(--line2);color:inherit;text-align:left;box-shadow:0 10px 26px rgba(0,0,0,.4);-webkit-backdrop-filter:blur(10px);backdrop-filter:blur(10px)}
+.plBtn img,.plBtn .none{width:46px;height:25px;border-radius:7px;object-fit:cover;display:block;box-sizing:border-box}
+.plBtn .none{border:1.5px dashed rgba(255,255,255,.35)}
+.plBtn small{display:block;font-size:11px;color:var(--muted);line-height:1.1}
+.plBtn b{display:block;font-size:13.5px;font-weight:700;line-height:1.15}
+.plBtn svg{color:var(--o1);transition:transform .2s}
+.plPick.open .plBtn svg{transform:rotate(180deg)}
+.plMenu{position:fixed;z-index:60;width:min(300px,calc(100vw - 36px));padding:10px;border-radius:18px;background:rgba(30,19,11,.96);border:1px solid var(--line2);box-shadow:0 20px 50px rgba(0,0,0,.6);text-align:left}
+.plMenu .plOpts{grid-template-columns:repeat(2,1fr)}
 .plRow{margin-top:12px}
 .plHead{display:flex;align-items:baseline;justify-content:space-between;gap:8px;margin:0 2px 8px}
 .plHead b{font-size:14px;font-weight:700}
@@ -734,6 +746,9 @@ body.xrOn .arStage,body.xrOn .arStage model-viewer{opacity:1!important;pointer-e
   .plOpts button{flex:none;flex-direction:row;align-items:center;gap:6px;padding:4px 10px 4px 4px;border-radius:12px;font-size:12px;white-space:nowrap}
   .plOpts img,.plOpts .none{width:36px;height:20px;aspect-ratio:auto;border-radius:6px}
 }
+.plMenu .plOpts{display:grid;grid-template-columns:repeat(2,1fr);gap:8px;margin:0;padding:0;overflow:visible}
+.plMenu .plOpts button{flex-direction:column;align-items:stretch;padding:5px 5px 7px;border-radius:14px;font-size:12.5px;white-space:normal}
+.plMenu .plOpts img,.plMenu .plOpts .none{width:100%;height:auto;aspect-ratio:15/8;border-radius:9px}
 </style>
 <style>
 .tbRow{margin-top:12px}
@@ -1009,7 +1024,6 @@ body.bigText .toast{font-size:17px}
       <div class="tbBody" id="tbBody" hidden><div class="tbList" id="tbList"></div><p class="tbProg" id="arTblProg" hidden>Setting the table for Apple AR…</p></div>
     </div>
     <div class="arRow detRow"><div class="plHead"><b>Model detail</b><small id="arDetNote">Fast loads quicker on mobile data</small></div><div class="arSeg" id="arDet" role="group" aria-label="Model detail"><button data-det="fast">Fast</button><button data-det="full">Full detail</button></div></div>
-    <div class="plRow" id="plRow"><div class="plHead"><b>Serve it on</b><small id="plNote">Shows up in AR</small></div><div class="plOpts" id="plOpts" role="group" aria-label="Choose a plate"></div></div>
     <div class="arDrop arDropViews" id="arViews"><button class="arDropBtn" aria-expanded="false" aria-controls="arViewsBody"><span>AR views</span><svg width="18" height="18" viewBox="0 0 24 24" fill="none" stroke="currentColor" stroke-width="2.2" stroke-linecap="round" stroke-linejoin="round" aria-hidden="true"><path d="M6 9l6 6 6-6"/></svg></button><div class="arDropBody" id="arViewsBody">
     <button class="btn primary arGo" id="arGo" hidden><svg width="24" height="24" viewBox="0 0 24 24" fill="none" stroke="currentColor" stroke-width="1.8" stroke-linecap="round" stroke-linejoin="round"><path d="M4 8V5a1 1 0 0 1 1-1h3M16 4h3a1 1 0 0 1 1 1v3M20 16v3a1 1 0 0 1-1 1h-3M8 20H5a1 1 0 0 1-1-1v-3"/><path d="M12 7l4.5 2.5v5L12 17l-4.5-2.5v-5z"/><path d="M12 12v5M12 12l4.5-2.5M12 12L7.5 9.5"/></svg>Open camera &amp; place dish</button>
     <button class="arLow lg" id="arApple" hidden><span class="moon">📌</span><span><b>Pin it with Apple AR</b><small>Locks to your table. Needs a well-lit table with some texture</small></span></button>
@@ -1766,6 +1780,7 @@ function anPump(){                                  // one at a time, spaced out
 }
 function renderStory(){
   const d=S.dish; track('open_'+d.id,true);
+  syncPlatePreview();
   const bn=$('#bigname'); bn.textContent=shortName(d);
   bn.style.setProperty('--bfs',bigFs(shortName(d))+'px'); bn.classList.remove('swap'); void bn.offsetWidth; bn.classList.add('swap');
   $('#heroInfo').innerHTML=`
@@ -1773,6 +1788,7 @@ function renderStory(){
       <div class="heroTitle">
         <h1 class="srOnly">${esc(d.name)}</h1>
         <div class="meta rv" style="--i:2"><span class="price">${money(d.price+protCost(d))}</span>${d.pcs?`<span>· ${d.pcs} pieces</span>`:''}</div>
+        <div class="plSlot rv" id="plSlot" style="--i:3">${plateBtnHTML(d)}</div>
       </div>
     </div>
     <div class="heroBottom">
@@ -2206,7 +2222,8 @@ const PLATES=[{id:'none',name:'No plate'},
 // plate size per dish (1 = 26 x 13 cm). Bowls and the pizza get a larger plate so they sit on it, not over the edge.
 const PLATE_FIT={tuna_taco:1,classic_poke:1.49,sushi_pizza:1.6,jalapeno_roll:1,sunkiss:1.25,sushi_burrito:1.05,miso_soup:1.08,avocado_salad:1.05};
 S.plate=store.get('plate','koi'); if(!PLATES.some(p=>p.id===S.plate)) S.plate='koi';
-function plateFor(d){ if(!d||!d.model||!PLATE_FIT[d.model.src]) return null; const p=PLATES.find(x=>x.id===S.plate); return p&&p.hF?p:null; }
+function plateView(d){ if(!d||!d.model||!PLATE_FIT[d.model.src]) return null; const p=PLATES.find(x=>x.id===S.plate); return p&&p.hF?p:null; }
+function plateFor(d){ return null; }   // AR shows just the food, so it can sit on a real plate
 const plateCache={};
 function plateFile(name,asText){            // flat (GitHub), ar/ folder, or ar/*.txt (Claude artifact)
   const ok=r=>{ const ct=r.headers.get('content-type')||''; if(!r.ok||/text\/html/.test(ct)) throw new Error('missing '+name); return r; };
@@ -2237,21 +2254,26 @@ async function usdzCustom(buf,rm,pl,d,pr,lite){      // iPhone: removed ingredie
   f.data=new TextEncoder().encode(t);
   return zipUSDZ(files);
 }
-function syncPlatePreview(){                 // the dish on the AR screen sits on the chosen plate too
+function syncPlatePreview(){                 // the 3D view shows the dish on the chosen plate (AR shows just the food)
   if(typeof V==='undefined'||!V||!V.setPlate) return;
-  const d=BY[AR.id], pl=AR.open&&plateFor(d);
-  if(!pl){ V.setPlate(null); return; }
-  const a=AR_ASSETS[d.model.src];
-  plateFile('plate_'+pl.id+'.glb').then(buf=>{ if(!AR.open||BY[AR.id]!==d||plateFor(d)!==pl) return;
+  const d=S.dish, pl=!AR.open&&plateView(d), a=pl&&AR_ASSETS[d.model.src];
+  if(!pl||!a){ V.setPlate(null); return; }
+  plateFile('plate_'+pl.id+'.glb').then(buf=>{ if(AR.open||S.dish!==d||plateView(d)!==pl) return;
     V.setPlate({buf,id:pl.id,dish:d.id,hF:pl.hF,ps:PLATE_FIT[d.model.src],w:Math.max(a.w,a.d)}); }).catch(e=>console.warn('plate',e));
 }
-function renderPlates(){
-  const d=BY[AR.id], ok=!!(d&&d.model&&PLATE_FIT[d.model.src]);
-  $('#plOpts').innerHTML=PLATES.map(p=>`<button data-plate="${p.id}" class="${S.plate===p.id?'on':''}" aria-pressed="${S.plate===p.id}">${p.th?`<img src="${p.th}" alt="">`:'<span class="none" aria-hidden="true"></span>'}<span class="pn">${esc(p.name)}</span></button>`).join('');
-  $('#plRow').classList.toggle('off',!ok);
-  $('#plNote').textContent=ok?'Shows up in AR':'This one comes on its own tray';
-  const on=$('#plOpts .on'), r=$('#plOpts'); if(on&&r.scrollWidth>r.clientWidth) r.scrollLeft=on.offsetLeft-r.clientWidth/2+on.offsetWidth/2;
+function plateBtnHTML(d){
+  if(!d||!d.model||!PLATE_FIT[d.model.src]||!AR_ASSETS[d.model.src]) return '';
+  const p=PLATES.find(x=>x.id===S.plate)||PLATES[0];
+  return `<div class="plPick" id="plPick"><button class="plBtn" id="plBtn" aria-haspopup="true" aria-expanded="false" aria-controls="plMenu">${p.th?`<img src="${p.th}" alt="">`:'<span class="none" aria-hidden="true"></span>'}<span><small>Plate</small><b>${esc(p.name)}</b></span><svg width="14" height="14" viewBox="0 0 24 24" fill="none" stroke="currentColor" stroke-width="2.6" stroke-linecap="round" stroke-linejoin="round" aria-hidden="true"><path d="M6 9l6 6 6-6"/></svg></button>
+    <div class="plMenu" id="plMenu" role="menu" hidden><div class="plOpts">${PLATES.map(x=>`<button role="menuitemradio" data-plate="${x.id}" class="${S.plate===x.id?'on':''}" aria-checked="${S.plate===x.id}">${x.th?`<img src="${x.th}" alt="">`:'<span class="none" aria-hidden="true"></span>'}<span class="pn">${esc(x.name)}</span></button>`).join('')}</div></div></div>`;
 }
+function renderPlates(){ document.querySelectorAll('body>.plMenu').forEach(x=>x.remove()); const h=$('#plSlot'); if(h) h.innerHTML=plateBtnHTML(S.dish); }
+function plateMenu(open){ const m=$('#plMenu'), b=$('#plBtn'); if(!m||!b) return;
+  if(open){ const r=b.getBoundingClientRect(); document.body.appendChild(m);   // above the 3D dish
+    m.style.right=Math.max(12,innerWidth-r.right)+'px';
+    if(innerWidth>=900){ m.style.top=(r.bottom+8)+'px'; m.style.bottom='auto'; } else { m.style.bottom=(innerHeight-r.top+8)+'px'; m.style.top='auto'; } }
+  m.hidden=!open; b.setAttribute('aria-expanded',String(open)); $('#plPick').classList.toggle('open',open); }
+addEventListener('scroll',()=>plateMenu(false),{passive:true});
 // ---- Whole table: several dishes in AR together
 const TABLE_MAX=6;
 S.table=(()=>{ const t=store.get('table',null); const items=(t&&Array.isArray(t.items)?t.items:[]).filter(i=>i&&BY[i.id]&&AR_ASSETS[BY[i.id].model.src]).slice(0,TABLE_MAX)
@@ -2517,7 +2539,7 @@ function openAR(id,launch){
   setTabUI('ar');
   llCheckXR(); if(arEnv()==='android') llBuf(d).catch(()=>{});
   { const rl=remList(d); $('#arName').innerHTML=esc(d.name)+(rl.length?`<small class="arWithout">without ${esc(rl.map(k=>ING[k].label).join(', '))}</small>`:''); }
-  renderArRail(); renderPlates(); renderTable(); syncPlatePreview();
+  renderArRail(); renderTable(); syncPlatePreview();
   try{history.replaceState(null,'','#ar-'+id)}catch(e){}
   const ready=(AR.mv||AR.ql)&&AR.mvId===(tableOn()?tableKey():arKey(id))&&AR.loaded;
   if(launch&&(ready||(arEnv()==='ios'&&camOK()))&&startAR()) { updateARUI(); if(!ready) prepareAR(id).catch(()=>{}); return; }
@@ -2583,10 +2605,14 @@ function syncDrops(){
   $('#arInstr').classList.toggle('empty',$('#arSteps').hidden);
 }
 new MutationObserver(syncDrops).observe($('.arPanel'),{subtree:true,attributes:true,attributeFilter:['hidden']}); syncDrops();
-$('#plOpts').addEventListener('click',e=>{ const b=e.target.closest('[data-plate]'); if(!b||b.dataset.plate===S.plate) return;
-  S.plate=b.dataset.plate; store.set('plate',S.plate); renderPlates(); syncPlatePreview();
-  if(AR.open){ updateARUI(); prepareAR(AR.id).catch(()=>{}); }
-  const p=PLATES.find(x=>x.id===S.plate); toast(p.hF?`Served on the ${p.name} plate`:'Served without a plate'); });
+document.addEventListener('click',e=>{
+  if(e.target.closest('#plBtn')){ plateMenu($('#plMenu').hidden); return; }
+  const b=e.target.closest('#plMenu [data-plate]');
+  if(!b){ if($('#plMenu')&&!$('#plMenu').hidden&&!e.target.closest('#plMenu')) plateMenu(false); return; }
+  if(b.dataset.plate!==S.plate){ S.plate=b.dataset.plate; store.set('plate',S.plate); syncPlatePreview();
+    const p=PLATES.find(x=>x.id===S.plate); toast(p.hF?`Served on the ${p.name} plate`:'Served without a plate'); }
+  renderPlates(); });
+addEventListener('keydown',e=>{ if(e.key==='Escape') plateMenu(false); });
 function arDetUI(){ $('#arDet').querySelectorAll('button').forEach(x=>x.classList.toggle('on',(x.dataset.det==='full')===AR.full));
   $('#arDetNote').textContent=AR.full?'Sharpest textures, bigger download':'Fast loads quicker on mobile data'; }
 arDetUI();
@@ -2610,6 +2636,7 @@ function closeAR(keepLock){
   document.body.classList.remove('arOn'); V&&V.setAR(false);
   if(!keepLock) document.body.classList.remove('lock');
   if(S.tab==='ar'){S.tab='view';setTabUI('view')}
+  syncPlatePreview();
   if(S.tab==='view'&&V) V.pause(false);
   try{history.replaceState(null,'','#'+S.dish.id)}catch(e){}
 }
@@ -2834,7 +2861,7 @@ function llHand(T,ui,vid,cam,holder,glCanvas){
     const W=glCanvas.clientWidth, H=glCanvas.clientHeight;
     tmp.copy(cen).project(cam); if(tmp.z>1) return null; const c={x:(tmp.x+1)/2*W, y:(1-tmp.y)/2*H};
     tmp.copy(cen).addScaledVector(rgt,local.r*s*.62).project(cam); const ex=(tmp.x+1)/2*W;   // the dish itself, not its whole bounding sphere
-    return {x:c.x,y:c.y,r:Math.max(40,Math.abs(ex-c.x))}; }
+    return {x:c.x,y:c.y,r:Math.max(90,Math.abs(ex-c.x)*1.35)}; }
   function toWorld(x,y,depth){                            // screen px at a set distance in front of the camera -> world point
     const W=glCanvas.clientWidth, H=glCanvas.clientHeight; nd.set(x/W*2-1,-(y/H*2-1));
     dir.set(nd.x,nd.y,.5).unproject(cam).sub(cam.position).normalize(); cam.getWorldDirection(fwd);
@@ -3970,7 +3997,7 @@ DISHES.forEach(d=>{ if(d.photo){ const src=photoSrc(d); if(src) S.thumbs[d.id]=s
   // free space for the dish on the phone page: under "Scroll to see what's inside", above Real photo / price
   function heroBand(){
     const cue=document.querySelector('#heroInfo [data-cue]'); if(!cue) return null;
-    const lows=[...document.querySelectorAll('#heroInfo .photoChip,#heroInfo .meta')].map(e=>e.getBoundingClientRect()).filter(r=>r.height>0);
+    const lows=[...document.querySelectorAll('#heroInfo .photoChip,#heroInfo .meta,#heroInfo .plBtn')].map(e=>e.getBoundingClientRect()).filter(r=>r.height>0);
     const t=cue.getBoundingClientRect().bottom+14, bt=(lows.length?Math.min(...lows.map(r=>r.top)):innerHeight-150)-10;
     return bt-t>80?{top:t,bot:bt}:null;
   }
@@ -4224,7 +4251,7 @@ DISHES.forEach(d=>{ if(d.photo){ const src=photoSrc(d); if(src) S.thumbs[d.id]=s
     if(autoSpin&&!drag) spin+=dt*.3;
     if(!drag){dragYaw+=vel;vel*=Math.pow(.04,dt)}
     turn.rotation.y=spin+dragYaw+(arMode?0:scrollY*.0018);
-    { const r=plateObj&&plateObj.userData.req, on=!!(r&&arMode&&current&&current.userData.sizeXZ&&current.userData.dishId===r.dish);
+    { const r=plateObj&&plateObj.userData.req, on=!!(r&&!arMode&&current&&current.userData.sizeXZ&&current.userData.dishId===r.dish);
       if(plateObj) plateObj.visible=on;
       if(on){ const k=current.userData.sizeXZ*current.userData.s/r.w, f=Math.min(1,2/(.1453*r.ps*k));   // plate fits on the pedestal
         plateObj.scale.set(r.ps*k,k,r.ps*k); plateObj.position.y=-r.hF*k; turn.scale.setScalar(f); turn.position.y=r.hF*k*f; }
@@ -4404,7 +4431,7 @@ DISHES.forEach(d=>{ if(d.photo){ const src=photoSrc(d); if(src) S.thumbs[d.id]=s
     return partCache[pck]=out;
   }
   V={lib:{THREE,GLTFLoader,parseGLB,fixTextures,glbBuf,partKey,protApply,protFaces},setProtein,setPlate,setAvoid:s=>{avoidSet=s||new Set()},show,highlight,celebrate,loadGLB,exportAR,partImages,removeAnim,restoreAnim,pause:b=>{paused=b;if(!b)clock.getDelta()},setAR:b=>{arMode=b;if(b){paused=false;clock.getDelta()}}};
-  if(AR.open){ V.setAR(true); syncPlatePreview(); }
+  if(AR.open) V.setAR(true); syncPlatePreview();
   syncAllergyUI();
   loadPartImgs(S.dish);
   show(S.dish);
