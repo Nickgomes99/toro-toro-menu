@@ -4142,7 +4142,7 @@ DISHES.forEach(d=>{ if(d.photo){ const src=photoSrc(d); if(src) S.thumbs[d.id]=s
       const band=heroF>0?heroBand():null;
       if(band){   // measure the dish + stand on screen, then size and centre it in the free space (works on any screen height)
         const top=baseH+liftL; let b=projBox(top,W,H);
-        const f=Math.min((band.bot-band.top)/Math.max(1,b.bot-b.top),W*.94/Math.max(1,b.right-b.left),1.4);
+        const f=Math.min((band.bot-band.top)/Math.max(1,b.bot-b.top),W*(boxR>2.2?.99:.94)/Math.max(1,b.right-b.left),1.4);
         sc*=1+(f-1)*heroF; rig.scale.setScalar(sc); rig.position.set(0, LOOK.y-.6*sc-liftL*sc*.5, 0);
         b=projBox(top,W,H); offY-=((band.top+band.bot)/2-(b.top+b.bot)/2)*heroF;
         camera.setViewOffset(W,H,-P.x*W/2,offY,W,H);
@@ -4158,8 +4158,8 @@ DISHES.forEach(d=>{ if(d.photo){ const src=photoSrc(d); if(src) S.thumbs[d.id]=s
     turn.rotation.y=spin+dragYaw+(arMode?0:scrollY*.0018);
     { const r=plateObj&&plateObj.userData.req, on=!!(r&&!arMode&&current&&current.userData.sizeXZ&&current.userData.dishId===r.dish);
       if(plateObj) plateObj.visible=on; ped.visible=ring.visible=!on;   // on a plate: no black stand under it
-      if(on){ const k=current.userData.sizeXZ*current.userData.s/r.w, f=1; boxR=Math.max(2.2,.1453*r.ps*k);   // food stays the stand size; the plate is sized around it and kept on screen
-        plateObj.scale.set(r.ps*k,k,r.ps*k); plateObj.position.y=-r.hF*k; turn.scale.setScalar(f); turn.position.y=r.hF*k*f; }
+      if(on){ const k=current.userData.sizeXZ*current.userData.s/r.w, pw=Math.min(r.ps*k,2.4/.1453), f=1; boxR=Math.max(2.2,.1453*pw);   // food stays the stand size; very big plates are trimmed so the food can stay large
+        plateObj.scale.set(pw,k,pw); plateObj.position.y=-r.hF*k; turn.scale.setScalar(f); turn.position.y=r.hF*k*f; }
       else{ if(turn.scale.x!==1||turn.position.y){ turn.scale.setScalar(1); turn.position.y=0; } ped.visible=ring.visible=true; boxR=2.2; } }
     // explode (scroll-driven at ingredients, or manual button)
     manualE+=(manualT-manualE)*Math.min(1,dt*4.5);
