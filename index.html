@@ -340,7 +340,8 @@ body.arOn .rmTray,body:has(.orderView.open) .rmTray,body:has(.itemModal.open) .r
 
 /* ---------- order view (its own screen) ---------- */
 .orderView{position:fixed;inset:0;z-index:13;overflow:auto;background:linear-gradient(180deg,#24160d,#120b07 60%);transform:translateY(102%);transition:transform .5s cubic-bezier(.2,.9,.2,1);padding:22px 16px 120px;overscroll-behavior:contain}
-.orderView.open{transform:none}
+.orderView:not(.open){visibility:hidden;transition:transform .5s cubic-bezier(.2,.9,.2,1),visibility 0s linear .5s}
+.orderView.open{transform:none;visibility:visible}   /* closed order page never peeks out under Safari's toolbar */
 .ovInner{max-width:760px;margin:0 auto}
 .ovHead{display:flex;align-items:flex-end;justify-content:space-between;margin-bottom:16px}
 .ovHead h2{font-size:38px;font-weight:800;letter-spacing:-.02em;line-height:1.05}
@@ -3918,7 +3919,9 @@ DISHES.forEach(d=>{ if(d.photo){ const src=photoSrc(d); if(src) S.thumbs[d.id]=s
   const particles=new THREE.Points(pGeo,new THREE.PointsMaterial({size:.09,map:dotTex,vertexColors:true,transparent:true,opacity:.85,depthWrite:false,sizeAttenuation:true}));
   scene.add(particles);
 
-  function resize(){renderer.setSize(innerWidth,innerHeight,false);camera.aspect=innerWidth/innerHeight;camera.updateProjectionMatrix()}
+  // draw at the canvas's real size: on iPhone Safari it is the whole screen (behind the toolbars), taller than innerHeight
+  const cvW=()=>canvas.clientWidth||innerWidth, cvH=()=>canvas.clientHeight||innerHeight;
+  function resize(){renderer.setSize(cvW(),cvH(),false);camera.aspect=cvW()/cvH();camera.updateProjectionMatrix()}
   addEventListener('resize',resize); resize();
 
   /* ---------- scroll poses ---------- */
@@ -4106,7 +4109,7 @@ DISHES.forEach(d=>{ if(d.photo){ const src=photoSrc(d); if(src) S.thumbs[d.id]=s
     rig.scale.setScalar(sc);
     if(mob){
       rig.position.set(0, LOOK.y-.6*sc-centre, 0);
-      const W=innerWidth,H=innerHeight; let offY=P.y*H/2;
+      const W=cvW(),H=cvH(); let offY=P.y*H/2;
       camera.setViewOffset(W,H,-P.x*W/2,offY,W,H); offsetOn=true;
       const band=heroF>0?heroBand():null;
       if(band){   // measure the dish + stand on screen, then size and centre it in the free space (works on any screen height)
