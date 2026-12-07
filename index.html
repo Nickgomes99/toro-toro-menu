@@ -2369,8 +2369,19 @@ function renderTable(){
   $('#tbList').innerHTML=items.map((it,i)=>{ const d=BY[it.id]; return `<span class="tbItem"><span class="tbNo">${i+1}</span><span class="th" data-th="${d.id}">${thumbHTML(d)}</span><span class="tbName">${esc(d.name)}${it.p||it.rm.length?`<small>${[it.p?PROTEINS[it.p].label.toLowerCase():'',it.rm.length?'no '+it.rm.map(k=>ING[k].label.toLowerCase()).join(', '):''].filter(Boolean).join(' · ')}</small>`:''}</span><button data-tbrm="${i}" aria-label="Take ${esc(d.name)} off the table">✕</button></span>`; }).join('')
     +`<span class="tbSum">${tableSVG(L)}<span><b>${items.length} dish${items.length>1?'es':''}</b><small>about ${Math.round(L.W*100)} × ${Math.round(L.D*100)} cm of table</small></span><button data-tbclear>Clear</button></span>`;
 }
-function quickLookOK(){ const a=document.createElement('a'); return !!(a.relList&&a.relList.supports&&a.relList.supports('ar')); }
+// Inside the Toro Toro iPhone app (the site shown in a web view), the app opens Apple's AR viewer for us.
+const INAPP=!!(window.webkit&&window.webkit.messageHandlers&&window.webkit.messageHandlers.toroAR);
+async function openInApp(url,d){
+  const msg={name:(AR.id||'dish'),title:d?d.name:'',scaling:AR.scale!=='fixed'};
+  try{
+    if(url.startsWith('blob:')){ const buf=new Uint8Array(await (await fetch(url)).arrayBuffer()); let bin=''; for(let i=0;i<buf.length;i+=32768) bin+=String.fromCharCode.apply(null,buf.subarray(i,i+32768)); msg.data=btoa(bin); }
+    else msg.url=new URL(url,location.href).href.split('#')[0];
+    window.webkit.messageHandlers.toroAR.postMessage(msg);
+  }catch(e){ toast('Could not open AR'); }
+}
+function quickLookOK(){ if(INAPP) return true; const a=document.createElement('a'); return !!(a.relList&&a.relList.supports&&a.relList.supports('ar')); }
 function openQuickLook(url){
+  if(INAPP){ openInApp(url,BY[AR.id]); return; }
   const a=document.createElement('a'); a.setAttribute('rel','ar');
   const blob=url.startsWith('blob:');
   // Quick Look always opens at true size. The fixed-scale flag is only safe on real file URLs:
