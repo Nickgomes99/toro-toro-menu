@@ -909,7 +909,7 @@ body.bigText #heroInfo,body.bigText .ingp .panel,body.bigText .sechead,body.bigT
 body.bigText .toast{font-size:17px}
 </style>
 </head>
-<body><div id="testBanner" style="position:fixed;z-index:99;left:50%;top:10px;transform:translateX(-50%);background:#ffb35c;color:#2a1405;font:600 13px/1.2 system-ui,sans-serif;padding:7px 14px;border-radius:14px;box-shadow:0 6px 20px rgba(0,0,0,.4);white-space:nowrap">TEST · new tuna cubes (v5) · <a href="./" style="color:#2a1405">see current version</a></div>
+<body><div id="testBanner" style="position:fixed;z-index:99;left:50%;top:10px;transform:translateX(-50%);background:#ffb35c;color:#2a1405;font:600 13px/1.2 system-ui,sans-serif;padding:7px 14px;border-radius:14px;box-shadow:0 6px 20px rgba(0,0,0,.4);white-space:nowrap">TEST · new tuna cubes (v6, crispy tofu) · <a href="./" style="color:#2a1405">see current version</a></div>
 <svg width="0" height="0" style="position:absolute" aria-hidden="true"><filter id="lgRefract" x="0" y="0" width="100%" height="100%">
   <feTurbulence type="fractalNoise" baseFrequency="0.012 0.02" numOctaves="2" seed="7" result="n"/>
   <feGaussianBlur in="n" stdDeviation="2" result="nb"/>
@@ -3828,6 +3828,20 @@ DISHES.forEach(d=>{ if(d.photo){ const src=photoSrc(d); if(src) S.thumbs[d.id]=s
     return t;
   }
   // root: a dish (or AR model) holding the protein's meshes. keyOf(mesh) -> ingredient key.
+  // TEST: the hand-built cubes swap whole textures (tofu = crispy golden crust), instead of being recoloured
+  const CUBE_TEX={};
+  function cubeTex(url,srgb){ if(!CUBE_TEX[url]){ const t=new THREE.TextureLoader().load(url); t.flipY=false; t.anisotropy=8; if(srgb) t.colorSpace=THREE.SRGBColorSpace; CUBE_TEX[url]=t; } return CUBE_TEX[url]; }
+  function cubeLook(o,p){
+    const ms=Array.isArray(o.material)?o.material:[o.material]; let hit=false;
+    ms.forEach(m=>{ if(!m||m.name!=='t2_cube') return; hit=true;
+      if(!m.userData.tunaMap) m.userData.tunaMap=m.map;
+      if(m.userData.protU) m.userData.protU.uPOn.value=0;
+      if(p==='tofu'){ m.map=cubeTex('tuna_cubes_tofu.jpg?v=1',true); m.normalMap=cubeTex('tuna_cubes_tofu_n.jpg?v=1',false); m.normalScale.set(.8,.8); m.roughness=.5; m.envMapIntensity=.45; }
+      else { m.map=m.userData.tunaMap; m.normalMap=null; m.roughness=.38; m.envMapIntensity=.7; }
+      m.needsUpdate=true; });
+    if(hit&&p&&p!=='tofu'&&p!=='tuna') return false;   // salmon / yellowtail: still the recolour for now
+    return hit;
+  }
   function protApply(root,d,keyOf,opt){
     if(!root||!d) return;
     keyOf=keyOf||(o=>o.userData.ing);
@@ -3837,6 +3851,7 @@ DISHES.forEach(d=>{ if(d.photo){ const src=photoSrc(d); if(src) S.thumbs[d.id]=s
     root.updateMatrixWorld(true);
     const sz=new THREE.Box3().setFromObject(root).getSize(new THREE.Vector3()), W=Math.max(sz.x,sz.z,1e-6), ws=new THREE.Vector3();
     meshes.forEach(o=>{ const k=keyOf(o), p=T[k], P=p&&PROTEINS[p];
+      if(cubeLook(o,p)) return;   // test: the hand-built tuna cubes have their own looks
       const ref=new THREE.Color(PROT_REF[k]||(ING[k]||ING.salmon).c), refL=Math.max(.05,ref.r*.2126+ref.g*.7152+ref.b*.0722);
       (Array.isArray(o.material)?o.material:[o.material]).forEach(m=>{
         if(!m||(!P&&!m.userData.protU)) return;
